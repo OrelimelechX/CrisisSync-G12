@@ -18,11 +18,16 @@ This repository holds all assignments and the semester project. The engineering 
 CrisisSync-G12/
 ├── README.md
 ├── .gitignore
-└── Assignment1/
-    ├── REQUIREMENTS.md        FR / NFR, traceability matrix (RTM), BDD acceptance tests
-    ├── G12_Assignment1.vpp    Use case model – Visual Paradigm 18.1
-    ├── usecase.puml           PlantUML text of the use case diagram
-    └── UC_SPECIFICATIONS.md   Use case specifications (text copy of the model)
+├── Assignment1/
+│   ├── REQUIREMENTS.md        FR / NFR, traceability matrix (RTM), BDD acceptance tests
+│   ├── G12_Assignment1.vpp    Use case model – Visual Paradigm 18.1
+│   ├── usecase.puml           PlantUML text of the use case diagram
+│   └── UC_SPECIFICATIONS.md   Use case specifications (text copy of the model)
+└── Assignment2/
+    ├── G12_Assignment2.vpp    UML model – Visual Paradigm 18.1 (all six Part A diagrams)
+    └── diagrams/
+        ├── *.puml             PlantUML text of every diagram
+        └── png/               Diagram images exported from Visual Paradigm
 ```
 
 ## Assignment 1 – Use Case Model and Requirements
@@ -35,6 +40,21 @@ CrisisSync-G12/
 | `Assignment1/REQUIREMENTS.md` | Requirements, RTM and Given-When-Then acceptance tests for (1) resource bundle reservation including task completion and (2) the SLA report. |
 
 Use case IDs (`UC-xx`), requirement IDs (`FR-…`, `NFR-…`) and test IDs (`AT-…`) are identical across all files.
+
+## Assignment 2 – Part A: UML 2.5 Design Model (ECB)
+
+All diagrams are in `Assignment2/G12_Assignment2.vpp` (Visual Paradigm 18.1). Each one also has a PlantUML file and a PNG image in `Assignment2/diagrams`.
+
+| Diagram (name in VP) | Content |
+|---|---|
+| `activity_1_reservation` | Activity: reserve a resource bundle, report task completion, and release the resources |
+| `activity_2_sla_report` | Activity: generate the monthly SLA report and view it |
+| `class_ecb` | ECB Class diagram: boundary / control / entity classes, OCSF, JavaFX, JDBC / DAO, Strategy design pattern |
+| `package_layers` | Package diagram: layered packages and `<<import>>` / `<<access>>` dependencies, no cycles |
+| `seq_1_reservation` | Sequence: successful reservation with live update, race condition, task cancellation, task completion |
+| `seq_2_sla_report` | Sequence: monthly SLA report generation and viewing, including on-demand generation for a past month |
+
+Lifeline, class, operation, and package names are identical across all diagrams and match the Assignment 1 use cases and requirements.
 
 ## Working rules
 
