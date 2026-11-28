@@ -1,0 +1,304 @@
+@startuml
+' CrisisSync - Assignment 2 (Group G12): Sequence 1 - Reserve Resource Bundle (incl. Race Condition), Cancel Task, Report Completion
+' Same model as the VP sequence diagram.
+
+title Sequence 1 - Reserve Resource Bundle (incl. Race Condition), Cancel Task, Report Completion
+skinparam sequenceMessageAlign center
+autonumber
+
+actor "Dispatcher" as dispatcher
+actor "Field Commander" as fieldCommander
+boundary "statusScreen : EventStatusScreen" as statusScreen
+boundary "reservationScreen : ReservationScreen" as reservationScreen
+control "eventCtrl : EventClientController" as eventCtrl
+control "reservationCtrl : ReservationClientController" as reservationCtrl
+control "client : CrisisSyncClient" as client
+control "otherClient : CrisisSyncClient" as otherClient
+control "server : CrisisSyncServer" as server
+control "resCtrl : ReservationController" as resCtrl
+control "taskCtrl : TaskController" as taskCtrl
+control "completionCtrl : TaskCompletionController" as completionCtrl
+control "tx : TransactionManager" as tx
+control "eventDAO : EventDAO" as eventDAO
+control "resourceDAO : ResourceDAO" as resourceDAO
+entity "task : Task" as task
+entity "dependent : Task" as dependent
+entity "assignment : Assignment" as assignment
+
+alt (a) every requested resource is available
+  dispatcher -> statusScreen ++ : onReserveBundle()
+    statusScreen -> reservationCtrl ++ : openReservation(taskId)
+      reservationCtrl -> reservationScreen ++ : showBundle(task, candidates)
+      deactivate reservationScreen
+    deactivate reservationCtrl
+  deactivate statusScreen
+  dispatcher -> reservationScreen ++ : onConfirm()
+    reservationScreen -> reservationCtrl ++ : confirmReservation(resourceIds)
+      reservationCtrl -> client ++ : sendRequest(request)
+        client ->> server ++ : handleMessageFromClient(request, conn)
+          server -> resCtrl ++ : handleRequest(request, conn)
+            resCtrl -> resCtrl ++ : authorize(conn, roles)
+            deactivate resCtrl
+            resCtrl -> resCtrl ++ : reserveBundle(taskId, resourceIds, user)
+              resCtrl -> resCtrl ++ : checkRequest(task, bundle)
+              deactivate resCtrl
+              resCtrl -> tx ++ : begin()
+              deactivate tx
+              resCtrl -> resCtrl ++ : lockInOrder(task, resourceIds)
+                resCtrl -> eventDAO ++ : lockEvent(eventId)
+                deactivate eventDAO
+                resCtrl -> eventDAO ++ : lockTask(taskId)
+                eventDAO --> resCtrl -- : task
+                resCtrl -> resourceDAO ++ : lockResources(resourceIds)
+                resourceDAO --> resCtrl -- : bundle
+              deactivate resCtrl
+              resCtrl -> resCtrl ++ : validateReservation(task, bundle)
+              deactivate resCtrl
+              resCtrl -> resCtrl ++ : reserve(task, bundle)
+                loop for each resource in bundle
+                  resCtrl -> resourceDAO ++ : updateStatus(resource)
+                  deactivate resourceDAO
+                  create assignment
+                  resCtrl --> assignment : <<create>>
+                  resCtrl -> resourceDAO ++ : insertAssignment(assignment)
+                  deactivate resourceDAO
+                end
+                resCtrl -> eventDAO ++ : updateTaskState(taskId, TaskState.Active)
+                deactivate eventDAO
+              deactivate resCtrl
+              resCtrl -> tx ++ : commit()
+              deactivate tx
+              par record in Audit Log
+                resCtrl -> resCtrl ++ : recordAudit(user, "ReserveBundle", true, details)
+                deactivate resCtrl
+              else push the committed change
+                resCtrl -> resCtrl ++ : broadcastChange(update)
+                  resCtrl -> server ++ : broadcastUpdate(update)
+                    server -> server ++ : sendToAllClients(update)
+                      server ->> client ++ : handleMessageFromServer(update)
+                        client -> eventCtrl ++ : handleUpdate(update)
+                          eventCtrl -> statusScreen ++ : displayEvent(event)
+                          deactivate statusScreen
+                        deactivate eventCtrl
+                      deactivate client
+                      server ->> otherClient ++ : handleMessageFromServer(update)
+                      deactivate otherClient
+                    deactivate server
+                  deactivate server
+                deactivate resCtrl
+              end
+            deactivate resCtrl
+          resCtrl --> server -- : response
+          server ->> client ++ : handleMessageFromServer(response)
+            client -> reservationCtrl ++ : handleResponse(response)
+              reservationCtrl -> reservationScreen ++ : showResult(message)
+              deactivate reservationScreen
+            deactivate reservationCtrl
+          deactivate client
+        deactivate server
+      deactivate client
+    deactivate reservationCtrl
+  deactivate reservationScreen
+else (b) race condition: two Dispatchers request the same resource at the same time
+  note over otherClient
+    Dispatcher A (otherClient) and Dispatcher B (this client) confirm bundles that both
+    contain the same resource. OCSF runs each request in its own thread.
+  end note
+  par request A arrives first and wins the lock
+    otherClient ->> server ++ : handleMessageFromClient(requestA, connA)
+      server -> resCtrl ++ : handleRequest(requestA, connA)
+        resCtrl -> resCtrl ++ : reserveBundle(taskIdA, resourceIdsA, userA)
+          resCtrl -> tx ++ : begin()
+          deactivate tx
+          resCtrl -> resCtrl ++ : lockInOrder(taskA, resourceIdsA)
+            resCtrl -> resourceDAO ++ : lockResources(resourceIdsA)
+            resourceDAO --> resCtrl -- : bundleA
+          deactivate resCtrl
+          resCtrl -> resCtrl ++ : validateReservation(taskA, bundleA)
+          deactivate resCtrl
+          resCtrl -> resCtrl ++ : reserve(taskA, bundleA)
+          deactivate resCtrl
+          resCtrl -> tx ++ : commit()
+          deactivate tx
+          resCtrl -> resCtrl ++ : broadcastChange(update)
+            resCtrl -> server ++ : broadcastUpdate(update)
+            deactivate server
+          deactivate resCtrl
+        deactivate resCtrl
+      resCtrl --> server -- : responseA
+    deactivate server
+  else request B for the same resource
+    dispatcher -> reservationScreen ++ : onConfirm()
+      reservationScreen -> reservationCtrl ++ : confirmReservation(resourceIds)
+        reservationCtrl -> client ++ : sendRequest(request)
+          client ->> server ++ : handleMessageFromClient(request, conn)
+            server -> resCtrl ++ : handleRequest(request, conn)
+              resCtrl -> resCtrl ++ : reserveBundle(taskId, resourceIds, user)
+                resCtrl -> tx ++ : begin()
+                deactivate tx
+                resCtrl -> resCtrl ++ : lockInOrder(task, resourceIds)
+                  resCtrl -> resourceDAO ++ : lockResources(resourceIds)
+                  resourceDAO --> resCtrl -- : bundle
+                deactivate resCtrl
+                note over resourceDAO
+                  SELECT ... FOR UPDATE waits while A holds the lock.
+                  After A commits it re-reads the resource: now Reserved.
+                  Waiting more than 5 s aborts the attempt (NFR-REL-02).
+                end note
+                resCtrl -> resCtrl ++ : validateReservation(task, bundle)
+                deactivate resCtrl
+                resCtrl -> tx ++ : rollback()
+                deactivate tx
+                resCtrl -> resCtrl ++ : recordAudit(user, "ReserveBundle", false, details)
+                deactivate resCtrl
+              deactivate resCtrl
+            resCtrl --> server -- : conflict response
+            server ->> client ++ : handleMessageFromServer(response)
+              client -> reservationCtrl ++ : handleResponse(response)
+                reservationCtrl -> reservationScreen ++ : showConflictAlert(message)
+                deactivate reservationScreen
+              deactivate reservationCtrl
+            deactivate client
+          deactivate server
+        deactivate client
+      deactivate reservationCtrl
+    deactivate reservationScreen
+  end
+else (c) the Dispatcher cancels the task
+  dispatcher -> statusScreen ++ : onCancelTask()
+    statusScreen -> eventCtrl ++ : cancelTask(taskId)
+      eventCtrl -> client ++ : sendRequest(request)
+        client ->> server ++ : handleMessageFromClient(request, conn)
+          server -> taskCtrl ++ : handleRequest(request, conn)
+            taskCtrl -> taskCtrl ++ : authorize(conn, roles)
+            deactivate taskCtrl
+            taskCtrl -> taskCtrl ++ : cancelTask(taskId, confirmedIds, user)
+              taskCtrl -> tx ++ : begin()
+              deactivate tx
+              taskCtrl -> eventDAO ++ : lockEvent(eventId)
+              deactivate eventDAO
+              taskCtrl -> eventDAO ++ : lockTask(taskId)
+              eventDAO --> taskCtrl -- : task
+              taskCtrl -> taskCtrl ++ : findNonFinalDescendants(task)
+              deactivate taskCtrl
+              alt scope equals confirmedIds
+                loop for each task in the confirmed scope
+                  taskCtrl -> eventDAO ++ : updateTaskState(id, TaskState.Canceled)
+                  deactivate eventDAO
+                  taskCtrl -> resourceDAO ++ : findCurrentAssignments(id)
+                  resourceDAO --> taskCtrl -- : assignments
+                  loop for each live assignment
+                    taskCtrl -> resourceDAO ++ : endAssignment(assignmentId, now)
+                    deactivate resourceDAO
+                    taskCtrl -> resourceDAO ++ : updateStatus(resource)
+                    deactivate resourceDAO
+                  end
+                end
+                taskCtrl -> tx ++ : commit()
+                deactivate tx
+                taskCtrl -> taskCtrl ++ : recordAudit(user, "CancelTask", true, details)
+                deactivate taskCtrl
+                taskCtrl -> taskCtrl ++ : broadcastChange(update)
+                  taskCtrl -> server ++ : broadcastUpdate(update)
+                  deactivate server
+                deactivate taskCtrl
+              else else: not confirmed yet, or the scope changed
+                taskCtrl -> tx ++ : rollback()
+                deactivate tx
+              end
+            deactivate taskCtrl
+          taskCtrl --> server -- : response
+          server ->> client ++ : handleMessageFromServer(response)
+            client -> eventCtrl ++ : handleResponse(response)
+              eventCtrl -> statusScreen ++ : showMessage(text)
+              deactivate statusScreen
+            deactivate eventCtrl
+          deactivate client
+        deactivate server
+      deactivate client
+    deactivate eventCtrl
+  deactivate statusScreen
+  note over statusScreen
+    The first request (no confirmedIds) only returns the scope as a preview: target and
+    non-final descendants (UC-20 step 2, UC-20a). The Dispatcher confirms once and the
+    client sends cancelTask again; the server recomputes the scope under the event lock.
+  end note
+else (d) the Field Commander reports the task completed
+  fieldCommander -> statusScreen ++ : onReportCompletion()
+    statusScreen -> eventCtrl ++ : reportTaskCompletion(taskId)
+      eventCtrl -> client ++ : sendRequest(request)
+        client ->> server ++ : handleMessageFromClient(request, conn)
+          server -> completionCtrl ++ : handleRequest(request, conn)
+            completionCtrl -> completionCtrl ++ : authorize(conn, roles)
+            deactivate completionCtrl
+            completionCtrl -> completionCtrl ++ : reportCompletion(taskId, user)
+              completionCtrl -> tx ++ : begin()
+              deactivate tx
+              completionCtrl -> eventDAO ++ : lockEvent(eventId)
+              deactivate eventDAO
+              completionCtrl -> eventDAO ++ : lockTask(taskId)
+              eventDAO --> completionCtrl -- : task
+              completionCtrl -> resourceDAO ++ : findCurrentAssignments(taskId)
+              resourceDAO --> completionCtrl -- : assignments
+              completionCtrl -> resourceDAO ++ : lockResources(resourceIds)
+              resourceDAO --> completionCtrl -- : resources
+              completionCtrl -> completionCtrl ++ : canComplete(task, user)
+                completionCtrl -> task ++ : getCommander()
+                task --> completionCtrl -- : commander
+                completionCtrl -> task ++ : getMissingRequirements()
+                task --> completionCtrl -- : missing
+              deactivate completionCtrl
+              alt assigned commander, task Active, no missing resource
+                completionCtrl -> eventDAO ++ : updateTaskState(taskId, TaskState.Completed)
+                deactivate eventDAO
+                par release (UC-27 step 1)
+                  completionCtrl -> completionCtrl ++ : releaseAssignments(task)
+                    loop for each live assignment
+                      completionCtrl -> resourceDAO ++ : endAssignment(assignmentId, now)
+                      deactivate resourceDAO
+                      completionCtrl -> resourceDAO ++ : updateStatus(resource)
+                      deactivate resourceDAO
+                    end
+                  deactivate completionCtrl
+                else promote (UC-27 steps 2-3)
+                  completionCtrl -> completionCtrl ++ : promoteDependentTasks(task)
+                    completionCtrl -> eventDAO ++ : findDependents(taskId)
+                    eventDAO --> completionCtrl -- : dependents
+                    loop for each Blocked dependent
+                      completionCtrl -> dependent ++ : arePrerequisitesCompleted()
+                      dependent --> completionCtrl -- : allCompleted
+                      opt allCompleted
+                        completionCtrl -> eventDAO ++ : updateTaskState(dependentId, TaskState.Ready)
+                        deactivate eventDAO
+                      end
+                    end
+                  deactivate completionCtrl
+                end
+                completionCtrl -> tx ++ : commit()
+                deactivate tx
+                completionCtrl -> completionCtrl ++ : recordAudit(user, "ReportCompletion", true, details)
+                deactivate completionCtrl
+                completionCtrl -> completionCtrl ++ : broadcastChange(update)
+                  completionCtrl -> server ++ : broadcastUpdate(update)
+                  deactivate server
+                deactivate completionCtrl
+              else else: not the commander, not Active, or a resource is missing
+                completionCtrl -> tx ++ : rollback()
+                deactivate tx
+                completionCtrl -> completionCtrl ++ : recordAudit(user, "ReportCompletion", false, details)
+                deactivate completionCtrl
+              end
+            deactivate completionCtrl
+          completionCtrl --> server -- : response
+          server ->> client ++ : handleMessageFromServer(response)
+            client -> eventCtrl ++ : handleResponse(response)
+              eventCtrl -> statusScreen ++ : displayEvent(event)
+              deactivate statusScreen
+            deactivate eventCtrl
+          deactivate client
+        deactivate server
+      deactivate client
+    deactivate eventCtrl
+  deactivate statusScreen
+end
+@enduml

@@ -1,0 +1,138 @@
+@startuml
+' CrisisSync - Assignment 2 (Group G12): Sequence 2 - Generate and View SLA Reports
+' Same model as the VP sequence diagram.
+
+title Sequence 2 - Generate and View SLA Reports
+skinparam sequenceMessageAlign center
+autonumber
+
+actor "System Administrator" as administrator
+actor "System Clock" as clock
+boundary "reportScreen : ReportScreen" as reportScreen
+control "reportClientCtrl : ReportClientController" as reportClientCtrl
+control "client : CrisisSyncClient" as client
+control "server : CrisisSyncServer" as server
+control "reportCtrl : ReportController" as reportCtrl
+control "scheduler : ReportScheduler" as scheduler
+control "tx : TransactionManager" as tx
+control "eventDAO : EventDAO" as eventDAO
+control "resourceDAO : ResourceDAO" as resourceDAO
+control "reportDAO : ReportDAO" as reportDAO
+entity "event : EmergencyEvent" as event
+entity "row : SlaReportRow" as row
+entity "report : SlaReport" as report
+
+note over reportScreen
+  Part 1 - monthly job (UC-06, FR-RPT-01): at 00:00 on day 1 the server clock starts
+  the reports of the month that has just ended.
+end note
+clock -> scheduler ++ : onMonthBoundary()
+  scheduler -> scheduler ++ : identifyCompletedMonth()
+  deactivate scheduler
+  par resource utilization report (UC-07)
+    scheduler -> scheduler ++ : generateUtilizationReport(month)
+      scheduler -> tx ++ : begin()
+      deactivate tx
+      scheduler -> resourceDAO ++ : findAssignmentsInMonth(month)
+      resourceDAO --> scheduler -- : assignments
+      scheduler -> reportDAO ++ : saveReport(utilization)
+      deactivate reportDAO
+      scheduler -> tx ++ : commit()
+      deactivate tx
+    deactivate scheduler
+  else SLA report (UC-08)
+    scheduler -> reportCtrl ++ : generateSlaReport(month)
+      reportCtrl -> reportCtrl ++ : selectEligibleEvents(month)
+        reportCtrl -> eventDAO ++ : findClosedEventsInMonth(month)
+        eventDAO --> reportCtrl -- : events
+      deactivate reportCtrl
+      reportCtrl -> reportCtrl ++ : calculateAverageSlaPerType(events)
+        loop for each eligible event
+          reportCtrl -> event ++ : getSlaDuration()
+          event --> reportCtrl -- : duration
+        end
+        loop for each of the 5 event types
+          create row
+          reportCtrl --> row : <<create>>
+        end
+      deactivate reportCtrl
+      create report
+      reportCtrl --> report : <<create>>
+      reportCtrl -> tx ++ : begin()
+      deactivate tx
+      reportCtrl -> reportDAO ++ : saveReport(report)
+      deactivate reportDAO
+      reportCtrl -> tx ++ : commit()
+      deactivate tx
+    reportCtrl --> scheduler -- : report
+  end
+  scheduler -> scheduler ++ : publishMonthlyReports(month)
+  deactivate scheduler
+deactivate scheduler
+note over reportScreen
+  Part 2 - the System Administrator views SLA reports of different months (UC-05, UC-08).
+  A month without a stored report is generated on demand (FR-RPT-04).
+end note
+loop for each month the System Administrator selects
+  administrator -> reportScreen ++ : onSelectReport()
+    reportScreen -> reportClientCtrl ++ : requestReport(ReportType.SLA, month)
+      reportClientCtrl -> client ++ : sendRequest(request)
+        client ->> server ++ : handleMessageFromClient(request, conn)
+          server -> reportCtrl ++ : handleRequest(request, conn)
+            reportCtrl -> reportCtrl ++ : authorize(conn, roles)
+            deactivate reportCtrl
+            alt authorized System Administrator
+              reportCtrl -> reportCtrl ++ : getReport(ReportType.SLA, month, user)
+                reportCtrl -> reportCtrl ++ : isCompletedMonth(month)
+                deactivate reportCtrl
+                alt completed past month
+                  reportCtrl -> reportDAO ++ : findReport(ReportType.SLA, month)
+                  reportDAO --> reportCtrl -- : stored report or null
+                  opt no stored report: generate on demand (FR-RPT-04)
+                    reportCtrl -> reportCtrl ++ : generateSlaReport(month)
+                      reportCtrl -> reportCtrl ++ : selectEligibleEvents(month)
+                        reportCtrl -> eventDAO ++ : findClosedEventsInMonth(month)
+                        eventDAO --> reportCtrl -- : events
+                      deactivate reportCtrl
+                      reportCtrl -> reportCtrl ++ : calculateAverageSlaPerType(events)
+                        loop for each eligible event
+                          reportCtrl -> event ++ : getSlaDuration()
+                          event --> reportCtrl -- : duration
+                        end
+                      deactivate reportCtrl
+                      reportCtrl -> tx ++ : begin()
+                      deactivate tx
+                      reportCtrl -> reportDAO ++ : saveReport(report)
+                      deactivate reportDAO
+                      reportCtrl -> tx ++ : commit()
+                      deactivate tx
+                    deactivate reportCtrl
+                  end
+                else else: current or future month
+                  note over reportCtrl
+                    Response: "select a completed month" (UC-08 2a).
+                  end note
+                end
+              deactivate reportCtrl
+            else else: session invalid or role is not System Administrator
+              reportCtrl -> reportCtrl ++ : recordAudit(user, "GetReport", false, details)
+              deactivate reportCtrl
+            end
+          reportCtrl --> server -- : response
+          server ->> client ++ : handleMessageFromServer(response)
+            client -> reportClientCtrl ++ : handleResponse(response)
+              alt response.success
+                reportClientCtrl -> reportScreen ++ : displaySlaReport(report)
+                deactivate reportScreen
+              else else
+                reportClientCtrl -> reportScreen ++ : showError(message)
+                deactivate reportScreen
+              end
+            deactivate reportClientCtrl
+          deactivate client
+        deactivate server
+      deactivate client
+    deactivate reportClientCtrl
+  deactivate reportScreen
+end
+@enduml
