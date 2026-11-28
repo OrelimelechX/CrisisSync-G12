@@ -1,0 +1,47 @@
+@startuml
+' CrisisSync - Assignment 2 (Group G12): Package Diagram (layered architecture).
+' Packages = the packages of the class_ecb diagram.
+
+title CrisisSync - Package Diagram
+
+package "client.boundary" as client_boundary {
+}
+package "client.control" as client_control {
+}
+package "common.protocol" as common_protocol {
+}
+package "common.entity" as common_entity {
+}
+package "server.boundary" as server_boundary {
+}
+package "server.control" as server_control {
+}
+package "server.integration" as server_integration {
+}
+package "server.dao" as server_dao {
+}
+package "javafx" as javafx <<library>> {
+}
+package "ocsf" as ocsf <<library>> {
+}
+package "jdbc" as jdbc <<library>> {
+}
+
+client_boundary ..> client_control : <<import>>
+client_boundary ..> javafx : <<import>>
+client_boundary ..> common_entity : <<access>>
+client_control ..> ocsf : <<import>>
+client_control ..> common_protocol : <<access>>
+client_control ..> common_entity : <<import>>
+server_boundary ..> server_control : <<import>>
+server_boundary ..> javafx : <<import>>
+server_control ..> ocsf : <<import>>
+server_control ..> common_protocol : <<access>>
+server_control ..> common_entity : <<import>>
+server_control ..> server_dao : <<import>>
+server_control ..> server_integration : <<import>>
+server_dao ..> jdbc : <<import>>
+server_dao ..> common_entity : <<access>>
+server_integration ..> common_entity : <<access>>
+note "CrisisSync - Package Diagram (Group G12)\nLayers: boundary -> control -> entity; client and server share only common.\n<<import>>: structural use - inheritance, association or attribute type.\n<<access>>: the supplier types appear only as parameter / return types.\nNo cycles: the client never depends on the server, server.control never\ndepends on server.boundary, and only server.dao uses JDBC / MySQL.\nGray = external libraries (JavaFX, OCSF, JDBC)." as N1
+@enduml

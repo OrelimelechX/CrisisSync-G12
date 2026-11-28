@@ -1,0 +1,86 @@
+@startuml
+' CrisisSync - Assignment 2 (Group G12)
+' Activity Diagram 1: Reserve a resource bundle for a task,
+' report task completion and release the resources.
+' Sources: UC-16, UC-16a, UC-17, UC-26, UC-27; FR-RES-01..10, FR-RES-12.
+' Swimlanes: external actors (Dispatcher, Field Commander)
+' and server-side controllers (ReservationController, TaskCompletionController).
+' Automatic allocation (UC-18, UC-18a) is modelled in the Class diagram (Strategy).
+
+title Activity 1 - Reserve Resource Bundle, Complete Task and Release Resources
+
+|Dispatcher|
+start
+:Select a Ready task on the event status screen;
+:Select a complete resource bundle;
+:Confirm the reservation request;
+
+|ReservationController|
+:Check role, task state and bundle (exactly one Field Commander);
+if (Role, Ready task and bundle valid?) then ([valid])
+  :Begin SQL transaction;
+  :Lock event, task and resources (ascending ID order);
+  :Re-read task state and resource statuses;
+  if (Task still Ready and all resources Available?) then ([available])
+    :Set every resource to Reserved;
+    :Set task state to Active;
+    :Commit transaction;
+    fork
+      :Record reservation in Audit Log;
+    fork again
+      :Broadcast update to all connected clients (sendToAllClients);
+    end fork
+    |Dispatcher|
+    :View success message and updated screen;
+  else ([conflict])
+    |ReservationController|
+    :Roll back transaction;
+    :Record rejected request in Audit Log;
+    :Send conflict message (unavailable resource and status);
+    |Dispatcher|
+    :View conflict alert and refreshed screen;
+    stop
+  endif
+else ([invalid])
+  |ReservationController|
+  :Record rejected request in Audit Log;
+  :Send rejection reason;
+  |Dispatcher|
+  :View rejection reason;
+  stop
+endif
+
+|Field Commander|
+:Carry out the task in the field;
+:Report task completion;
+
+|TaskCompletionController|
+:Receive the completion report;
+:Begin SQL transaction;
+:Lock event, task and its resources;
+if (Assigned commander, task Active, no missing resource?) then ([valid])
+  :Set task state to Completed;
+  fork
+    :Release current assignments (resources back to Available, faulty equipment stays Faulty);
+  fork again
+    :Promote Blocked dependent tasks whose prerequisites are all Completed to Ready;
+  end fork
+  :Commit transaction;
+  fork
+    :Record completion in Audit Log;
+  fork again
+    :Broadcast update to all connected clients (sendToAllClients);
+  end fork
+  |Field Commander|
+  :View task as Completed;
+else ([invalid])
+  |TaskCompletionController|
+  :Roll back transaction;
+  :Record rejected report in Audit Log;
+  :Send rejection reason;
+  |Field Commander|
+  :View rejection reason;
+endif
+stop
+
+@enduml

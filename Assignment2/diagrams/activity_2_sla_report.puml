@@ -1,0 +1,62 @@
+@startuml
+' CrisisSync - Assignment 2 (Group G12)
+' Activity Diagram 2: Generate the SLA (time-compliance) report and view it.
+' Sources: UC-05, UC-06, UC-07, UC-08; FR-RPT-01..08; NFR-PERF-03, NFR-USA-03; A-SLA, A-TIME.
+' Swimlanes: external actors (System Administrator, System Clock - as named in the
+' Assignment 1 use case model) and server-side controllers (ReportController, ReportScheduler).
+
+title Activity 2 - Generate and View the SLA Report
+
+|System Administrator|
+|ReportController|
+|ReportScheduler|
+|System Clock|
+start
+:Signal the start of a new month (00:00 on day 1);
+
+|ReportScheduler|
+:Identify the completed month;
+fork
+  :Generate the resource utilization report;
+fork again
+  |ReportController|
+  :Select events finally Closed in the month with at least one Completed task;
+  :Measure each event from opening to its last Completed task;
+  :Calculate the average SLA time per event type (No data if none);
+  :Store the SLA report with month and generation time;
+end fork
+|ReportScheduler|
+:Make the monthly reports available to the administrator;
+
+|System Administrator|
+:Open the Reports screen and select a month for the SLA report;
+
+|ReportController|
+:Verify the session and the administrator role;
+if (Authorized administrator?) then ([authorized])
+  if (Completed past month?) then ([completed month])
+    if (Stored SLA report exists?) then ([stored])
+      :Load the stored SLA report;
+    else ([not stored])
+      :Generate and store the SLA report for the selected month;
+    endif
+    :Display month, generation time, event count and average per event type;
+    |System Administrator|
+    :View the SLA report;
+  else ([current or future month])
+    |ReportController|
+    :Ask to select a completed month;
+    |System Administrator|
+    :View the month selection error;
+    stop
+  endif
+else ([unauthorized])
+  |ReportController|
+  :Reject the request and record it in the Audit Log;
+  |System Administrator|
+  :View access denied;
+  stop
+endif
+stop
+
+@enduml

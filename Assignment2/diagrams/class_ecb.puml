@@ -1,0 +1,717 @@
+@startuml
+' CrisisSync - Assignment 2 (Group G12)
+' ECB Class Diagram.
+' Controller names match the Activity swimlanes: ReservationController, TaskCompletionController,
+' ReportController, ReportScheduler. Only generalization has an arrow head.
+title CrisisSync - ECB Class Diagram
+hide empty members
+skinparam classAttributeIconSize 0
+
+package javafx {
+  abstract class Application <<boundary>> {
+    + {abstract} start(stage : Stage) : void
+    + stop() : void
+    + launch(args : String[]) : void
+  }
+}
+package ocsf {
+  abstract class AbstractClient <<control>> {
+    - host : String
+    - port : int
+    + openConnection() : void
+    + closeConnection() : void
+    + sendToServer(msg : Object) : void
+    + isConnected() : boolean
+    # {abstract} handleMessageFromServer(msg : Object) : void
+    # connectionClosed() : void
+    # connectionException(exception : Exception) : void
+  }
+  abstract class AbstractServer <<control>> {
+    - port : int
+    + listen() : void
+    + stopListening() : void
+    + close() : void
+    + sendToAllClients(msg : Object) : void
+    + getNumberOfClients() : int
+    # {abstract} handleMessageFromClient(msg : Object, client : ConnectionToClient) : void
+    # clientConnected(client : ConnectionToClient) : void
+    # clientDisconnected(client : ConnectionToClient) : void
+    # serverStarted() : void
+  }
+  class ConnectionToClient <<control>> {
+    + sendToClient(msg : Object) : void
+    + getInetAddress() : InetAddress
+    + setInfo(key : String, value : Object) : void
+    + getInfo(key : String) : Object
+    + close() : void
+  }
+}
+package client.boundary {
+  class CrisisSyncClientApp <<boundary>> {
+    - primaryStage : Stage
+    + start(stage : Stage) : void
+    + showScreen(fxmlName : String) : void
+    + stop() : void
+  }
+  class LoginScreen <<boundary>> {
+    - hostField : TextField
+    - portField : TextField
+    - usernameField : TextField
+    - passwordField : PasswordField
+    + onConnect() : void
+    + onLogin() : void
+    + showError(message : String) : void
+  }
+  class EventStatusScreen <<boundary>> {
+    - eventList : ListView
+    - taskTree : TreeTableView
+    - progressLabel : Label
+    + onSelectEvent() : void
+    + onOpenEvent() : void
+    + onCreateTask() : void
+    + onReserveBundle() : void
+    + onCancelTask() : void
+    + onCloseEvent() : void
+    + onReportCompletion() : void
+    + displayEvent(event : EmergencyEvent) : void
+    + showMessage(text : String) : void
+  }
+  class ReservationScreen <<boundary>> {
+    - requirementTable : TableView
+    - candidateTable : TableView
+    - criterionBox : ComboBox
+    + showBundle(task : Task, candidates : List<Resource>) : void
+    + onConfirm() : void
+    + onAutoAllocate() : void
+    + showResult(message : String) : void
+    + showConflictAlert(message : String) : void
+  }
+  class FieldCrewScreen <<boundary>> {
+    - assignedTaskList : ListView
+    - availabilityBox : ComboBox
+    + onReportShiftStart() : void
+    + onReportMalfunction() : void
+    + displayAssignedTasks(tasks : List<Task>) : void
+  }
+  class ResourceManagementScreen <<boundary>> {
+    - equipmentTable : TableView
+    - statusBox : ComboBox
+    - stationField : TextField
+    + onUpdateStatus() : void
+    + onTransferEquipment() : void
+    + onUpdateCrewAvailability() : void
+    + displayEquipment(items : List<Equipment>) : void
+    + showConflictAlert(message : String) : void
+  }
+  class ReportScreen <<boundary>> {
+    - reportList : ListView
+    - monthBox : ComboBox
+    - reportTable : TableView
+    + onSelectReport() : void
+    + displaySlaReport(report : SlaReport) : void
+    + showError(message : String) : void
+  }
+  class AdministrationScreen <<boundary>> {
+    - userTable : TableView
+    - historyTable : TableView
+    + onSaveUser() : void
+    + onImportData() : void
+    + onSearchHistory() : void
+    + displayHistory(events : List<EmergencyEvent>) : void
+  }
+}
+package client.control {
+  class CrisisSyncClient <<control>> {
+    - userId : int
+    - role : UserRole
+    + sendRequest(request : Request) : void
+    + registerController(controller : ClientController) : void
+    # handleMessageFromServer(msg : Object) : void
+    # connectionClosed() : void
+  }
+  abstract class ClientController <<control>> {
+    + {abstract} handleResponse(response : Response) : void
+    + handleUpdate(update : UpdateMessage) : void
+    # send(type : MessageType, parameters : Map<String, Object>) : void
+  }
+  class LoginController <<control>> {
+    + connect(host : String, port : int) : boolean
+    + login(username : String, password : String) : void
+    + logout() : void
+    + handleResponse(response : Response) : void
+  }
+  class EventClientController <<control>> {
+    - selectedEventId : int
+    + requestOpenEvents() : void
+    + selectEvent(eventId : int) : void
+    + openEvent(name : String, type : EventType, address : String) : void
+    + createTask(eventId : int, task : Task) : void
+    + editDependencies(taskId : int, prerequisiteIds : List<Integer>) : void
+    + cancelTask(taskId : int) : void
+    + cancelEvent(eventId : int) : void
+    + closeEvent(eventId : int) : void
+    + reportTaskCompletion(taskId : int) : void
+    + handleResponse(response : Response) : void
+    + handleUpdate(update : UpdateMessage) : void
+  }
+  class ReservationClientController <<control>> {
+    - selectedTaskId : int
+    + openReservation(taskId : int) : void
+    + confirmReservation(resourceIds : List<Integer>) : void
+    + requestAutoAllocation(criterion : String) : void
+    + assignReplacement(requirementId : int, resourceId : int) : void
+    + waiveMissingResource(requirementId : int) : void
+    + handleResponse(response : Response) : void
+  }
+  class FieldCrewClientController <<control>> {
+    + requestAssignedTasks() : void
+    + reportShiftStart(available : boolean) : void
+    + reportMalfunction(equipmentId : int) : void
+    + handleResponse(response : Response) : void
+  }
+  class ResourceClientController <<control>> {
+    + requestEquipmentList() : void
+    + updateEquipmentStatus(equipmentId : int, status : EquipmentStatus) : void
+    + transferEquipment(equipmentId : int, stationId : int) : void
+    + updateCrewAvailability(crewMemberId : int, status : CrewStatus) : void
+    + handleResponse(response : Response) : void
+    + handleUpdate(update : UpdateMessage) : void
+  }
+  class ReportClientController <<control>> {
+    + requestReportList() : void
+    + requestReport(type : ReportType, month : YearMonth) : void
+    + handleResponse(response : Response) : void
+  }
+  class AdminClientController <<control>> {
+    + requestUsers() : void
+    + saveUser(account : User) : void
+    + importInitialData(filePath : String) : void
+    + requestEventHistory(from : LocalDate, to : LocalDate) : void
+    + handleResponse(response : Response) : void
+  }
+}
+package common.protocol {
+  abstract class Message <<entity>> {
+    # type : MessageType
+    # createdAt : LocalDateTime
+  }
+  class Request <<entity>> {
+    - requestId : long
+    - parameters : Map<String, Object>
+    + getParameter(name : String) : Object
+  }
+  class Response <<entity>> {
+    - requestId : long
+    - success : boolean
+    - errorMessage : String
+    - payload : Object
+  }
+  class UpdateMessage <<entity>> {
+    - eventId : int
+    - changedTaskIds : List<Integer>
+    - changedResourceIds : List<Integer>
+    - committedAt : LocalDateTime
+  }
+  enum MessageType {
+    Login
+    Logout
+    GetOpenEvents
+    GetEventSnapshot
+    OpenEvent
+    CancelEvent
+    CloseEvent
+    CreateTask
+    EditDependencies
+    CancelTask
+    ReserveBundle
+    AutoAllocate
+    AssignReplacement
+    WaiveMissingResource
+    ReportCompletion
+    GetAssignedTasks
+    ReportShiftStart
+    ReportMalfunction
+    GetEquipment
+    UpdateEquipmentStatus
+    TransferEquipment
+    UpdateCrewAvailability
+    GetReportList
+    GetReport
+    ManageUser
+    LoadInitialData
+    GetEventHistory
+    Update
+  }
+}
+package common.entity {
+  class User <<entity>> {
+    - userId : int
+    - username : String
+    - passwordHash : String
+    - fullName : String
+    - role : UserRole
+    - active : boolean
+    + hasRole(role : UserRole) : boolean
+  }
+  class AuditLogEntry <<entity>> {
+    - entryId : long
+    - timestamp : Timestamp
+    - action : String
+    - succeeded : boolean
+    - authenticated : boolean
+    - details : String
+  }
+  class Station <<entity>> {
+    - stationId : int
+    - name : String
+    - latitude : double
+    - longitude : double
+    + distanceTo(latitude : double, longitude : double) : double
+  }
+  abstract class Resource <<entity>> {
+    - resourceId : int
+    - lastStatusUpdate : LocalDateTime
+    - version : int
+    + {abstract} isAvailable() : boolean
+    + {abstract} matches(requirement : ResourceRequirement) : boolean
+  }
+  class CrewMember <<entity>> {
+    - fullName : String
+    - role : PersonnelRole
+    - status : CrewStatus
+    - shiftStartedAt : LocalDateTime
+    + isAvailable() : boolean
+    + matches(requirement : ResourceRequirement) : boolean
+    + isFieldCommander() : boolean
+  }
+  class Equipment <<entity>> {
+    - equipmentType : EquipmentType
+    - status : EquipmentStatus
+    - engineHours : int
+    + isAvailable() : boolean
+    + matches(requirement : ResourceRequirement) : boolean
+    + isOutOfService() : boolean
+  }
+  class EmergencyEvent <<entity>> {
+    - eventId : int
+    - name : String
+    - type : EventType
+    - address : String
+    - latitude : double
+    - longitude : double
+    - status : EventStatus
+    - openedAt : LocalDateTime
+    - canceledAt : LocalDateTime
+    - closedAt : LocalDateTime
+    + isOpen() : boolean
+    + countCompletedTasks() : int
+    + getLastCompletionTime() : LocalDateTime
+    + getSlaDuration() : Duration
+  }
+  class Task <<entity>> {
+    - taskId : int
+    - name : String
+    - estimatedMinutes : int
+    - state : TaskState
+    - activatedAt : LocalDateTime
+    - completedAt : LocalDateTime
+    + arePrerequisitesCompleted() : boolean
+    + getCommander() : CrewMember
+    + getMissingRequirements() : List<ResourceRequirement>
+    + isOverdue() : boolean
+  }
+  class ResourceRequirement <<entity>> {
+    - requirementId : int
+    - requiredRole : PersonnelRole
+    - requiredEquipmentType : EquipmentType
+    - quantity : int
+    - waivedQuantity : int
+    + isCrewRequirement() : boolean
+  }
+  class Assignment <<entity>> {
+    - assignmentId : int
+    - startTime : LocalDateTime
+    - endTime : LocalDateTime
+    - endReason : String
+    + isCurrent() : boolean
+    + getAssignedHours() : double
+  }
+  class Settlement <<entity>> {
+    - settlementId : int
+    - requestedAt : LocalDateTime
+    - personnelHours : double
+    - equipmentEngineHours : double
+    - consumablesCost : double
+    - totalCost : double
+    - outcome : SettlementOutcome
+    - transactionToken : String
+    + isApproved() : boolean
+  }
+  abstract class Report <<entity>> {
+    - reportId : int
+    - month : YearMonth
+    - generatedAt : LocalDateTime
+    - complete : boolean
+    + {abstract} getType() : ReportType
+  }
+  class SlaReport <<entity>> {
+    + getType() : ReportType
+    + getRow(type : EventType) : SlaReportRow
+  }
+  class SlaReportRow <<entity>> {
+    - eventType : EventType
+    - eventCount : int
+    - averageSlaMinutes : Integer
+    + formatAverage() : String
+  }
+  class UtilizationReport <<entity>> {
+    - utilizationByCategory : Map<String, Double>
+    + getType() : ReportType
+  }
+  enum UserRole {
+    SystemAdministrator
+    LogisticsOfficer
+    Dispatcher
+    FieldCommander
+    FieldCrewMember
+  }
+  enum EventType {
+    BuildingCollapse
+    Fire
+    RoadAccident
+    HazMatLeak
+    NaturalDisaster
+  }
+  enum EventStatus {
+    Open
+    InSettlement
+    Closed
+    Canceled
+  }
+  enum TaskState {
+    Blocked
+    Ready
+    Active
+    Completed
+    Canceled
+  }
+  enum PersonnelRole {
+    Medic
+    Firefighter
+    HeavyEquipmentOperator
+    HazMatExpert
+    Rescuer
+    FieldCommander
+  }
+  enum CrewStatus {
+    Available
+    Reserved
+    Unavailable
+  }
+  enum EquipmentType {
+    Ambulance
+    FireTruck
+    Bulldozer
+    DecontaminationTent
+    Generator
+  }
+  enum EquipmentStatus {
+    Available
+    Reserved
+    OutOfService
+  }
+  enum ReportType {
+    SLA
+    ResourceUtilization
+  }
+  enum SettlementOutcome {
+    Approved
+    Rejected
+    NoResponse
+  }
+}
+package server.boundary {
+  class ServerMonitorScreen <<boundary>> {
+    - portField : TextField
+    - clientTable : TableView
+    - logView : ListView
+    + start(stage : Stage) : void
+    + onStartServer() : void
+    + onStopServer() : void
+    + showClientConnected(ip : String, hostName : String) : void
+    + showClientDisconnected(ip : String) : void
+    + appendLog(line : String) : void
+  }
+}
+package server.control {
+  class CrisisSyncServer <<control>> {
+    # handleMessageFromClient(msg : Object, client : ConnectionToClient) : void
+    # clientConnected(client : ConnectionToClient) : void
+    # clientDisconnected(client : ConnectionToClient) : void
+    # serverStarted() : void
+    + broadcastUpdate(update : UpdateMessage) : void
+  }
+  abstract class ServerController <<control>> {
+    + {abstract} handleRequest(request : Request, client : ConnectionToClient) : Response
+    # authorize(client : ConnectionToClient, roles : List<UserRole>) : User
+    # recordAudit(user : User, action : String, succeeded : boolean, details : String) : void
+    # broadcastChange(update : UpdateMessage) : void
+  }
+  class AuthenticationController <<control>> {
+    + handleRequest(request : Request, client : ConnectionToClient) : Response
+    + login(username : String, password : String, client : ConnectionToClient) : Response
+    + logout(client : ConnectionToClient) : Response
+    - verifyPassword(user : User, password : String) : boolean
+  }
+  class AdministrationController <<control>> {
+    + handleRequest(request : Request, client : ConnectionToClient) : Response
+    + saveUserAccount(account : User, admin : User) : Response
+    + loadInitialData(fileContent : String, admin : User) : Response
+    + getEventHistory(from : LocalDate, to : LocalDate, admin : User) : Response
+  }
+  class EventController <<control>> {
+    + handleRequest(request : Request, client : ConnectionToClient) : Response
+    + openEvent(name : String, type : EventType, address : String, user : User) : Response
+    + getOpenEvents(user : User) : Response
+    + getEventSnapshot(eventId : int, user : User) : Response
+    + cancelEvent(eventId : int, user : User) : Response
+  }
+  class TaskController <<control>> {
+    + handleRequest(request : Request, client : ConnectionToClient) : Response
+    + createTask(eventId : int, task : Task, user : User) : Response
+    + editDependencies(taskId : int, prerequisiteIds : List<Integer>, user : User) : Response
+    + cancelTask(taskId : int, confirmedIds : List<Integer>, user : User) : Response
+    + getAssignedTasks(user : User) : Response
+    - findNonFinalDescendants(task : Task) : List<Task>
+    - createsCycle(task : Task, prerequisites : List<Task>) : boolean
+  }
+  class ReservationController <<control>> {
+    - maxAlternativeAttempts : int
+    + handleRequest(request : Request, client : ConnectionToClient) : Response
+    + reserveBundle(taskId : int, resourceIds : List<Integer>, user : User) : Response
+    + autoAllocate(taskId : int, criterion : String, user : User) : Response
+    + assignReplacement(taskId : int, requirementId : int, resourceId : int, user : User) : Response
+    + waiveMissingResource(taskId : int, requirementId : int, user : User) : Response
+    - checkRequest(task : Task, bundle : List<Resource>) : boolean
+    - lockInOrder(task : Task, resourceIds : List<Integer>) : List<Resource>
+    - validateReservation(task : Task, bundle : List<Resource>) : List<Resource>
+    - reserve(task : Task, bundle : List<Resource>) : void
+    - replaceTaken(bundle : List<Resource>, taken : List<Resource>) : List<Resource>
+  }
+  class TaskCompletionController <<control>> {
+    + handleRequest(request : Request, client : ConnectionToClient) : Response
+    + reportCompletion(taskId : int, user : User) : Response
+    - canComplete(task : Task, user : User) : boolean
+    - releaseAssignments(task : Task) : void
+    - promoteDependentTasks(task : Task) : List<Task>
+  }
+  class ResourceController <<control>> {
+    + handleRequest(request : Request, client : ConnectionToClient) : Response
+    + getEquipmentList(user : User) : Response
+    + updateEquipmentStatus(equipmentId : int, status : EquipmentStatus, user : User) : Response
+    + transferEquipment(equipmentId : int, stationId : int, user : User) : Response
+    + updateCrewAvailability(crewMemberId : int, status : CrewStatus, user : User) : Response
+    + reportShiftStart(available : boolean, user : User) : Response
+    + reportMalfunction(equipmentId : int, user : User) : Response
+    - releaseFromActiveTask(resource : Resource, reason : String) : void
+  }
+  class EventClosureController <<control>> {
+    + handleRequest(request : Request, client : ConnectionToClient) : Response
+    + closeEvent(eventId : int, user : User) : Response
+    - calculateOperatingCosts(event : EmergencyEvent) : Settlement
+    - handleSettlementOutcome(event : EmergencyEvent, settlement : Settlement) : void
+  }
+  class ReportController <<control>> {
+    + handleRequest(request : Request, client : ConnectionToClient) : Response
+    + listReports(user : User) : Response
+    + getReport(type : ReportType, month : YearMonth, user : User) : Response
+    + generateSlaReport(month : YearMonth) : SlaReport
+    - isCompletedMonth(month : YearMonth) : boolean
+    - selectEligibleEvents(month : YearMonth) : List<EmergencyEvent>
+    - calculateAverageSlaPerType(events : List<EmergencyEvent>) : List<SlaReportRow>
+  }
+  class ReportScheduler <<control>> {
+    - timeZone : ZoneId
+    - serviceStartMonth : YearMonth
+    - timer : ScheduledExecutorService
+    + start() : void
+    + onMonthBoundary() : void
+    - identifyCompletedMonth() : YearMonth
+    - generateUtilizationReport(month : YearMonth) : UtilizationReport
+    - publishMonthlyReports(month : YearMonth) : void
+    + recoverMissingReports() : void
+  }
+  abstract class AllocationStrategy <<control>> {
+    + {abstract} getName() : String
+    + {abstract} selectBundle(task : Task, candidates : List<Resource>) : List<Resource>
+    + {abstract} selectAlternative(requirement : ResourceRequirement, candidates : List<Resource>) : Resource
+  }
+  class NearestResourcesStrategy <<control>> {
+    + getName() : String
+    + selectBundle(task : Task, candidates : List<Resource>) : List<Resource>
+    + selectAlternative(requirement : ResourceRequirement, candidates : List<Resource>) : Resource
+    - distanceToEvent(resource : Resource, event : EmergencyEvent) : double
+  }
+  class LeastUsedResourcesStrategy <<control>> {
+    + getName() : String
+    + selectBundle(task : Task, candidates : List<Resource>) : List<Resource>
+    + selectAlternative(requirement : ResourceRequirement, candidates : List<Resource>) : Resource
+    - usageHours(resource : Resource) : double
+  }
+}
+package server.integration {
+  class ClearingSystemAdapter <<boundary>> {
+    - serviceUrl : String
+    - timeoutSeconds : int
+    - lastToken : String
+    + requestSettlement(eventId : int, totalCost : double) : SettlementOutcome
+    + getTransactionToken() : String
+  }
+}
+package server.dao {
+  class TransactionManager <<control>> {
+    - dbUrl : String
+    - dbUser : String
+    - lockTimeoutSeconds : int
+    - connection : Connection
+    + begin() : void
+    + commit() : void
+    + rollback() : void
+    + getEventDAO() : EventDAO
+    + getResourceDAO() : ResourceDAO
+    + getUserDAO() : UserDAO
+    + getAuditLogDAO() : AuditLogDAO
+    + getReportDAO() : ReportDAO
+  }
+  abstract class BaseDAO <<control>> {
+    # connection : Connection
+    # prepare(sql : String) : PreparedStatement
+  }
+  class UserDAO <<control>> {
+    + findByUsername(username : String) : User
+    + findAll() : List<User>
+    + save(user : User) : void
+  }
+  class EventDAO <<control>> {
+    + lockEvent(eventId : int) : EmergencyEvent
+    + lockTask(taskId : int) : Task
+    + findEvent(eventId : int) : EmergencyEvent
+    + findOpenEvents() : List<EmergencyEvent>
+    + saveEvent(event : EmergencyEvent) : void
+    + saveTask(task : Task) : void
+    + updateTaskState(taskId : int, state : TaskState) : void
+    + findDependents(taskId : int) : List<Task>
+    + findClosedEventsInMonth(month : YearMonth) : List<EmergencyEvent>
+    + saveSettlement(settlement : Settlement) : void
+  }
+  class ResourceDAO <<control>> {
+    + lockResources(resourceIds : List<Integer>) : List<Resource>
+    + findCandidates(requirement : ResourceRequirement) : List<Resource>
+    + findEquipment() : List<Equipment>
+    + updateStatus(resource : Resource) : boolean
+    + insertAssignment(assignment : Assignment) : void
+    + endAssignment(assignmentId : int, endTime : LocalDateTime) : void
+    + findCurrentAssignments(taskId : int) : List<Assignment>
+    + findAssignmentsInMonth(month : YearMonth) : List<Assignment>
+  }
+  class AuditLogDAO <<control>> {
+    + insert(entry : AuditLogEntry) : void
+    + findByEvent(eventId : int) : List<AuditLogEntry>
+    + findRecent(limit : int) : List<AuditLogEntry>
+  }
+  class ReportDAO <<control>> {
+    + findReport(type : ReportType, month : YearMonth) : Report
+    + listReports() : List<Report>
+    + saveReport(report : Report) : void
+    + findMissingMonths(type : ReportType, since : YearMonth) : List<YearMonth>
+  }
+}
+
+Application <|-- CrisisSyncClientApp
+Application <|-- ServerMonitorScreen
+AbstractClient <|-- CrisisSyncClient
+AbstractServer <|-- CrisisSyncServer
+ClientController <|-- LoginController
+ClientController <|-- EventClientController
+ClientController <|-- ReservationClientController
+ClientController <|-- FieldCrewClientController
+ClientController <|-- ResourceClientController
+ClientController <|-- ReportClientController
+ClientController <|-- AdminClientController
+ServerController <|-- AuthenticationController
+ServerController <|-- AdministrationController
+ServerController <|-- EventController
+ServerController <|-- TaskController
+ServerController <|-- ReservationController
+ServerController <|-- TaskCompletionController
+ServerController <|-- ResourceController
+ServerController <|-- EventClosureController
+ServerController <|-- ReportController
+AllocationStrategy <|-- NearestResourcesStrategy
+AllocationStrategy <|-- LeastUsedResourcesStrategy
+BaseDAO <|-- UserDAO
+BaseDAO <|-- EventDAO
+BaseDAO <|-- ResourceDAO
+BaseDAO <|-- AuditLogDAO
+BaseDAO <|-- ReportDAO
+Resource <|-- CrewMember
+Resource <|-- Equipment
+Report <|-- SlaReport
+Report <|-- UtilizationReport
+Message <|-- Request
+Message <|-- Response
+Message <|-- UpdateMessage
+CrisisSyncClientApp "1" -- "1" LoginController
+LoginScreen "1" -- "1" LoginController
+EventStatusScreen "1" -- "1" EventClientController
+EventStatusScreen "1" -- "1" ReservationClientController
+ReservationScreen "1" -- "1" ReservationClientController
+FieldCrewScreen "1" -- "1" FieldCrewClientController
+ResourceManagementScreen "1" -- "1" ResourceClientController
+ReportScreen "1" -- "1" ReportClientController
+AdministrationScreen "1" -- "1" AdminClientController
+CrisisSyncClient "1" -- "1..*" ClientController
+AbstractServer "1" *-- "0..*" ConnectionToClient
+CrisisSyncServer "1" -- "1..*" ServerController
+ServerMonitorScreen "1" -- "1" CrisisSyncServer
+CrisisSyncServer "1" -- "1" ReportScheduler
+ServerController "1..*" -- "1" TransactionManager
+ReportScheduler "1" -- "1" TransactionManager
+ReportScheduler "1" -- "1" ReportController
+TransactionManager "1" *-- "1" UserDAO
+TransactionManager "1" *-- "1" EventDAO
+TransactionManager "1" *-- "1" ResourceDAO
+TransactionManager "1" *-- "1" AuditLogDAO
+TransactionManager "1" *-- "1" ReportDAO
+ReservationController "1" -- "1..*" AllocationStrategy
+EventClosureController "1" -- "1" ClearingSystemAdapter
+AuthenticationController "1" -- "0..*" User
+AdministrationController "1" -- "0..*" User
+EventController "1" -- "0..*" EmergencyEvent
+TaskController "1" -- "0..*" Task
+ReservationController "1" -- "0..*" Task
+ReservationController "1" -- "0..*" Assignment
+TaskCompletionController "1" -- "0..*" Task
+ResourceController "1" -- "0..*" Resource
+EventClosureController "1" -- "0..*" Settlement
+ReportController "1" -- "0..*" SlaReport
+ReportScheduler "1" -- "0..*" UtilizationReport
+User "0..1" -- "0..1" CrewMember
+User "0..1" -- "0..*" AuditLogEntry
+EmergencyEvent "0..1" -- "0..*" AuditLogEntry
+EmergencyEvent "1" *-- "0..*" Task
+EmergencyEvent "1" *-- "0..*" Settlement
+Task "prerequisites 0..*" -- "dependents 0..*" Task
+Task "1" *-- "1..*" ResourceRequirement
+Task "1" *-- "0..*" Assignment
+ResourceRequirement "1" -- "0..*" Assignment
+Resource "1" -- "0..*" Assignment
+Station "1" o-- "0..*" Resource
+SlaReport "1" *-- "5" SlaReportRow
+
+note "Design Pattern: Strategy (GoF)\nContext: ReservationController. Strategy: AllocationStrategy.\nConcrete strategies: NearestResourcesStrategy, LeastUsedResourcesStrategy.\nServes FR-RES-11, UC-18 / UC-18a and UC-25: the Dispatcher selects an\nallocation criterion; the strategy ranks the candidates and picks a bundle\nor an alternative for a taken resource. ReservationController still\nvalidates and reserves it in one SQL transaction (UC-17).\nThe story asks for new criteria in the future: a new criterion is one\nnew subclass, with no change to ReservationController." as note_strategy
+note_strategy .. AllocationStrategy
+note "One SQL transaction per reservation or completion (FR-RES-02, FR-RES-09).\nLock order: event, then task, then resources in ascending ID order\n(SELECT ... FOR UPDATE). Lock timeout 5 s, then rollback (NFR-REL-02).\nOnly the server accesses MySQL, through the DAO classes (JDBC)." as note_tx
+note_tx .. TransactionManager
+note "CrisisSync - ECB Class Diagram (Group G12)\nBlue = <<boundary>>: JavaFX screens and\n   the clearing-system adapter.\nYellow = <<control>>: client and server\n   controllers, OCSF, DAO / JDBC.\nGreen = <<entity>>: business data and\n   protocol messages.\nGray = framework classes (OCSF, JavaFX).\nWhite = enumerations.\nOnly generalization has an arrow head." as note_legend
+@enduml
