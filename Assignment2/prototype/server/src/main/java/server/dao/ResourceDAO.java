@@ -16,8 +16,10 @@ import java.util.List;
 /**
  * All SQL for the Equipment table.
  */
-public class ResourceDAO extends BaseDAO
-{
+public class ResourceDAO extends BaseDAO {
+    // Every query reads the same columns, so the start of the SQL is written once.
+    private static final String SELECT_EQUIPMENT = "SELECT * FROM Equipment";
+
     public ResourceDAO(Connection connection) {
         super(connection);
     }
@@ -35,11 +37,10 @@ public class ResourceDAO extends BaseDAO
         );
     }
 
-    public List<Equipment> findEquipment() throws SQLException {
+    // Runs a ready query and turns every row into an Equipment object.
+    private List<Equipment> readEquipment(PreparedStatement ps) throws SQLException {
         List<Equipment> result = new ArrayList<>();
-        String sql = "SELECT * FROM Equipment ORDER BY equipment_id";
-        try (PreparedStatement ps = prepare(sql);
-             ResultSet rs = ps.executeQuery()) {
+        try (ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 result.add(mapEquipment(rs));
             }
@@ -47,20 +48,18 @@ public class ResourceDAO extends BaseDAO
         return result;
     }
 
+    public List<Equipment> findEquipment() throws SQLException {
+        try (PreparedStatement ps = prepare(SELECT_EQUIPMENT + " ORDER BY equipment_id")) {
+            return readEquipment(ps);
+        }
+    }
+
     // Same as findEquipment(), but only items with the given status (READ demo).
     public List<Equipment> findEquipment(EquipmentStatus status) throws SQLException {
-        List<Equipment> result = new ArrayList<>();
-        String sql = "SELECT * FROM Equipment WHERE status = ? ORDER BY equipment_id";
-
-        try (PreparedStatement ps = prepare(sql)) {
+        try (PreparedStatement ps = prepare(SELECT_EQUIPMENT + " WHERE status = ? ORDER BY equipment_id")) {
             ps.setString(1, status.name());
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    result.add(mapEquipment(rs));
-                }
-            }
+            return readEquipment(ps);
         }
-        return result;
     }
 
     // Reads and locks the rows. Another client that asks for the same row waits
@@ -72,16 +71,11 @@ public class ResourceDAO extends BaseDAO
         List<Integer> sorted = new ArrayList<>(resourceIds);
         Collections.sort(sorted);
 
-        String sql = "SELECT * FROM Equipment WHERE equipment_id = ? FOR UPDATE";
-
-        for (int id : sorted) {
-            try (PreparedStatement ps = prepare(sql)) {
+        // One statement, reused for every ID.
+        try (PreparedStatement ps = prepare(SELECT_EQUIPMENT + " WHERE equipment_id = ? FOR UPDATE")) {
+            for (int id : sorted) {
                 ps.setInt(1, id);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) {
-                        result.add(mapEquipment(rs));
-                    }
-                }
+                result.addAll(readEquipment(ps));
             }
         }
         return result;
@@ -105,4 +99,3 @@ public class ResourceDAO extends BaseDAO
         }
     }
 }
-

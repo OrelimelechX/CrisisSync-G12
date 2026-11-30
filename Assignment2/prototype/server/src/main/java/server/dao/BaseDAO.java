@@ -7,9 +7,8 @@ import java.sql.SQLException;
 /**
  * Base class for all DAO classes. Only the server.dao package talks to MySQL.
  */
-public abstract class BaseDAO
-{
-    protected Connection connection;
+public abstract class BaseDAO {
+    private final Connection connection;
 
     protected BaseDAO(Connection connection) {
         this.connection = connection;
