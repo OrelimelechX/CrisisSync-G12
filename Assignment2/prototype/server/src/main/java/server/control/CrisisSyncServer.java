@@ -105,12 +105,14 @@ public class CrisisSyncServer extends AbstractServer {
     // For example "10.0.0.12 (LAB-PC-07)". Uses the saved values, so it also works after a disconnect.
     // client is null when the server itself makes the call (for example the startup check).
     String describe(ConnectionToClient client) {
-        if (client == null) { return "server"; }
+        if (client == null) {
+            return "server";
+        }
         return client.getInfo(INFO_IP) + " (" + client.getInfo(INFO_HOST) + ")";
     }
 
     // Prints to the console for now. In step 6 the lines go to the server screen instead.
-     void log(String line) {
+    void log(String line) {
         System.out.println(LocalTime.now().format(TIME) + " " + line);
     }
 }
