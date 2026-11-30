@@ -12,6 +12,13 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static server.control.LogTags.BROADCAST;
+import static server.control.LogTags.CONNECTED;
+import static server.control.LogTags.DISCONNECTED;
+import static server.control.LogTags.ERROR;
+import static server.control.LogTags.FAILED;
+import static server.control.LogTags.IGNORED;
+
 /**
  * The OCSF server. Receives requests, passes them to the controller,
  * sends each client its answer, and tells all clients when data changes.
@@ -51,7 +58,7 @@ public class CrisisSyncServer extends AbstractServer {
     @Override
     protected void handleMessageFromClient(Object msg, ConnectionToClient client) {
         if (!(msg instanceof Request request)) {
-            log("IGNORED unknown message from " + describe(client) + ": " + msg);
+            log(IGNORED + " unknown message from " + describe(client) + ": " + msg);
             return;
         }
 
@@ -63,7 +70,7 @@ public class CrisisSyncServer extends AbstractServer {
                 response = controller.handleRequest(request, client);
             } catch (RuntimeException e) {
                 // A bug in one request must not close the client's connection.
-                log("ERROR handling " + request.getType() + " from " + describe(client) + ": " + e);
+                log(ERROR + " handling " + request.getType() + " from " + describe(client) + ": " + e);
                 response = Response.error(request, "Server error: " + e.getMessage());
             }
         }
@@ -78,7 +85,7 @@ public class CrisisSyncServer extends AbstractServer {
         client.setInfo(INFO_ID, id);
         client.setInfo(INFO_IP, address.getHostAddress());
         client.setInfo(INFO_HOST, address.getHostName());
-        log("CONNECTED " + describe(client));
+        log(CONNECTED + " " + describe(client));
         if (events != null) {
             events.clientConnected(id, address.getHostAddress(), address.getHostName());
         }
@@ -94,14 +101,14 @@ public class CrisisSyncServer extends AbstractServer {
     // The client closed the connection in an orderly way.
     @Override
     protected void clientDisconnected(ConnectionToClient client) {
-        log("DISCONNECTED " + describe(client));
+        log(DISCONNECTED + " " + describe(client));
         reportDisconnected(client);
     }
 
     // The connection broke. Closing the client window usually arrives here.
     @Override
     protected void clientException(ConnectionToClient client, Throwable exception) {
-        log("DISCONNECTED " + describe(client) + " (" + exception.getClass().getSimpleName() + ")");
+        log(DISCONNECTED + " " + describe(client) + " (" + exception.getClass().getSimpleName() + ")");
         reportDisconnected(client);
     }
 
@@ -118,7 +125,7 @@ public class CrisisSyncServer extends AbstractServer {
     // Sends the change to every connected client, so all screens refresh by themselves.
     public void broadcastUpdate(UpdateMessage update) {
         sendToAllClients(update);
-        log("BROADCAST update of " + update.getChangedResourceIds() + " to " + getNumberOfClients() + " clients");
+        log(BROADCAST + " update of " + update.getChangedResourceIds() + " to " + getNumberOfClients() + " clients");
     }
 
     // If one client can't be reached, log it and keep serving the others.
@@ -126,7 +133,7 @@ public class CrisisSyncServer extends AbstractServer {
         try {
             client.sendToClient(response);
         } catch (IOException e) {
-            log("SEND FAILED to " + describe(client) + ": " + e.getMessage());
+            log("SEND " + FAILED + " to " + describe(client) + ": " + e.getMessage());
         }
     }
 
