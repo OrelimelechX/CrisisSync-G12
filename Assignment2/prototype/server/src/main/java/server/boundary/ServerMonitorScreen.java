@@ -4,6 +4,7 @@ import common.protocol.MessageType;
 import common.protocol.Request;
 import common.protocol.Response;
 import javafx.application.Application;
+import javafx.beans.property.SimpleStringProperty;
 import javafx.geometry.Insets;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -18,13 +19,6 @@ import server.control.ServerEvents;
 import java.io.IOException;
 
 
-
-
-
-
-
-
-
 /**
  * The server's monitor window: starts and stops the server, shows the connected clients
  * (IP, host name, status) and a live log of every request, who won the lock and who was blocked.
@@ -32,7 +26,7 @@ import java.io.IOException;
 public class ServerMonitorScreen extends Application implements ServerEvents {
     // Fields named as in the class diagram.
     private TextField portField;
-    private TableView<Object> clientTable;   // the row type comes in step 6.5
+    private TableView<ClientRow> clientTable;
     private ListView<String> logView;
 
     private TextField hostField;
@@ -78,10 +72,31 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
         controlRow.setAlignment(Pos.CENTER_LEFT);
 
         clientTable = new TableView<>();
-        TableColumn<Object, String> idColumn = new TableColumn<>("ID");
-        TableColumn<Object, String> ipColumn = new TableColumn<>("IP");
-        TableColumn<Object, String> hostColumn = new TableColumn<>("Host Name");
-        TableColumn<Object, String> statusColumn = new TableColumn<>("Status");
+        TableColumn<ClientRow, String> idColumn = new TableColumn<>("ID");
+        TableColumn<ClientRow, String> ipColumn = new TableColumn<>("IP");
+        TableColumn<ClientRow, String> hostColumn = new TableColumn<>("Host Name");
+        TableColumn<ClientRow, String> statusColumn = new TableColumn<>("Status");
+        // Where each column takes its text from: a field of the row's ClientRow.
+        idColumn.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().id())));
+        idColumn.setMaxWidth(60);
+        ipColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ip()));
+        hostColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().hostName()));
+        statusColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().status()));
+        // Status text in green or red, so a disconnect is seen at once.
+        statusColumn.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(String status, boolean empty) {
+                super.updateItem(status, empty);
+                if (empty || status == null) {
+                    setText(null);
+                    setStyle("");
+                    return;
+                }
+                setText(status);
+                String color = ClientRow.CONNECTED.equals(status) ? "#0c8f7a" : "#c92a2a";
+                setStyle("-fx-text-fill: " + color + "; -fx-font-weight: bold;");
+            }
+        });
         clientTable.getColumns().addAll(idColumn, ipColumn, hostColumn, statusColumn);
         clientTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         logView = new ListView<>();
@@ -156,12 +171,12 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
 
     @Override
     public void clientConnected(int clientId, String ip, String hostName) {
-        // Step 6.5: add or update the client's row in the table.
+        Platform.runLater(() -> showClientConnected(clientId, ip, hostName));
     }
 
     @Override
     public void clientDisconnected(int clientId) {
-        // Step 6.5: mark the client's row as DISCONNECTED.
+        Platform.runLater(() -> showClientDisconnected(clientId));
     }
 
     // ----- Screen updates: run only on the JavaFX thread -----
@@ -170,6 +185,31 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
     public void appendLog(String line) {
         logView.getItems().add(line);
         logView.scrollTo(logView.getItems().size() - 1);
+    }
+
+    // A client connected. If the same computer has a DISCONNECTED row, reuse it; otherwise add a row.
+    public void showClientConnected(int clientId, String ip, String hostName) {
+        ClientRow row = new ClientRow(clientId, ip, hostName, ClientRow.CONNECTED);
+        var rows = clientTable.getItems();
+        for (int i = 0; i < rows.size(); i++) {
+            ClientRow old = rows.get(i);
+            if (old.ip().equals(ip) && old.status().equals(ClientRow.DISCONNECTED)) {
+                rows.set(i, row);
+                return;
+            }
+        }
+        rows.add(row);
+    }
+
+    // A client left: its row stays, in red.
+    public void showClientDisconnected(int clientId) {
+        var rows = clientTable.getItems();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).id() == clientId) {
+                rows.set(i, rows.get(i).withStatus(ClientRow.DISCONNECTED));
+                return;
+            }
+        }
     }
 
     // While the server runs: Start and the fields are locked, Stop is available. And the other way round.
