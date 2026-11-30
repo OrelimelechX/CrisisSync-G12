@@ -15,6 +15,14 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import static server.control.LogTags.BLOCKED;
+import static server.control.LogTags.FAILED;
+import static server.control.LogTags.HOLD;
+import static server.control.LogTags.LOCK;
+import static server.control.LogTags.READ;
+import static server.control.LogTags.REQUEST;
+import static server.control.LogTags.WON;
+
 /**
  * Handles equipment requests: reading the list and changing an item's status.
  * Every request runs in its own transaction, so the row lock in MySQL decides
@@ -23,16 +31,26 @@ import java.util.List;
 public class ResourceController extends ServerController {
     // MySQL error code for "Lock wait timeout exceeded".
     private static final int LOCK_WAIT_TIMEOUT = 1205;
+    // Upper limit for the demo hold, below MySQL's 5 second lock wait timeout.
+    public static final int MAX_LOCK_HOLD_MILLIS = 4000;
 
     private final String dbUrl;
     private final String dbUser;
     private final String dbPassword;
+    // Demo only: how long the winner keeps the lock before saving. 0 = no wait.
+    // volatile: set by the screen's thread, read by the client threads.
+    private volatile int lockHoldMillis = 0;
 
     public ResourceController(CrisisSyncServer server, String dbUrl, String dbUser, String dbPassword) {
         super(server);
         this.dbUrl = dbUrl;
         this.dbUser = dbUser;
         this.dbPassword = dbPassword;
+    }
+
+    // Called by the "Lock hold (ms)" field in the server screen. Keeps the value between 0 and 4000.
+    public void setLockHoldMillis(int millis) {
+        this.lockHoldMillis = Math.max(0, Math.min(millis, MAX_LOCK_HOLD_MILLIS));
     }
 
     // Sends each request type to its own method.
@@ -60,11 +78,11 @@ public class ResourceController extends ServerController {
             ResourceDAO dao = tx.getResourceDAO();
             List<Equipment> equipment = filter == null ? dao.findEquipment() : dao.findEquipment(filter);
             tx.commit();
-            server.log("READ " + who + ": " + query + " -> " + equipment.size() + " rows");
+            server.log(READ + " " + who + ": " + query + " -> " + equipment.size() + " rows");
             // ArrayList, because the payload must be Serializable.
             return Response.ok(request, new ArrayList<>(equipment));
         } catch (SQLException e) {
-            server.log("READ FAILED " + who + ": " + e.getMessage());
+            server.log(READ + " " + FAILED + " " + who + ": " + e.getMessage());
             return Response.error(request, "Database error: " + e.getMessage());
         } finally {
             // Closes the connection if the transaction did not end above. Does nothing after commit().
@@ -86,7 +104,7 @@ public class ResourceController extends ServerController {
         }
         String who = server.describe(client);
         String change = "item " + equipmentId + " -> " + newStatus + ", station " + stationId;
-        server.log("REQUEST " + who + ": " + change + " (saw version " + clientVersion + ")");
+        server.log(REQUEST + " " + who + ": " + change + " (saw version " + clientVersion + ")");
 
         TransactionManager tx = newTransaction();
         try {
@@ -99,33 +117,29 @@ public class ResourceController extends ServerController {
                 return Response.error(request, "Item " + equipmentId + " does not exist");
             }
             Equipment current = (Equipment) locked.get(0);
-            server.log("LOCK " + who + ": acquired the lock on item " + equipmentId);
+            server.log(LOCK + " " + who + ": acquired the lock on item " + equipmentId);
 
             // 3. Someone else changed the item after this client read it.
-            // Each log line below is written while this client still holds the lock,
-            // so the log shows the clients strictly in the order MySQL served them.
             if (current.getVersion() != clientVersion) {
-                server.log("BLOCKED " + who + ": " + change + " - item is at version "
-                        + current.getVersion() + ", client saw " + clientVersion);
-                tx.rollback();
-                return Response.conflict(request, "Item " + equipmentId + " was just changed by another station.");
+                return blocked(tx, request, who + ": " + change + " - item is at version "
+                        + current.getVersion() + ", client saw " + clientVersion, changedByOther(equipmentId));
             }
 
             // 4. Only an Available item can be reserved.
             if (newStatus == EquipmentStatus.Reserved && !current.isAvailable()) {
-                server.log("BLOCKED " + who + ": " + change + " - item is " + current.getStatus());
-                tx.rollback();
-                return Response.conflict(request,
+                return blocked(tx, request, who + ": " + change + " - item is " + current.getStatus(),
                         "Item " + equipmentId + " is " + current.getStatus() + " and cannot be reserved.");
             }
 
+            // Demo only: the winner keeps the lock a little longer before saving.
+            holdLockForDemo(who, equipmentId);
+
             // 5. Save. The version condition inside the UPDATE is a second guard.
             if (!dao.updateStatus(current.withStatus(newStatus, stationId))) {
-                server.log("BLOCKED " + who + ": " + change + " - the UPDATE matched no row");
-                tx.rollback();
-                return Response.conflict(request, "Item " + equipmentId + " was just changed by another station.");
+                return blocked(tx, request, who + ": " + change + " - the UPDATE matched no row",
+                        changedByOther(equipmentId));
             }
-            server.log("WON " + who + ": " + change + " - UPDATE done, version "
+            server.log(WON + " " + who + ": " + change + " - UPDATE done, version "
                     + clientVersion + " -> " + (clientVersion + 1) + ", committing");
             tx.commit();
 
@@ -135,10 +149,10 @@ public class ResourceController extends ServerController {
 
         } catch (SQLException e) {
             if (e.getErrorCode() == LOCK_WAIT_TIMEOUT) {
-                server.log("BLOCKED " + who + ": " + change + " - waited too long for the lock");
+                server.log(BLOCKED + " " + who + ": " + change + " - waited too long for the lock");
                 return Response.conflict(request, "Item " + equipmentId + " is busy. Try again.");
             }
-            server.log("UPDATE FAILED " + who + ": " + e.getMessage());
+            server.log("UPDATE " + FAILED + " " + who + ": " + e.getMessage());
             return Response.error(request, "Database error: " + e.getMessage());
         } finally {
             // Whatever happened above, the lock is released and the connection is closed.
@@ -147,9 +161,37 @@ public class ResourceController extends ServerController {
         }
     }
 
+    // One client lost the race. The log line is written while the lock is still held,
+    // so the log shows the clients in the order MySQL served them. Then the lock is released.
+    private Response blocked(TransactionManager tx, Request request, String details, String message)
+            throws SQLException {
+        server.log(BLOCKED + " " + details);
+        tx.rollback();
+        return Response.conflict(request, message);
+    }
+
+    // The message a client gets when another station changed the item first.
+    private static String changedByOther(int equipmentId) {
+        return "Item " + equipmentId + " was just changed by another station.";
+    }
+
     // A new TransactionManager for every request: each client thread gets its own connection.
     private TransactionManager newTransaction() {
         return new TransactionManager(dbUrl, dbUser, dbPassword);
+    }
+
+    // Sleeps while this client holds the row lock, so the log shows the others waiting.
+    private void holdLockForDemo(String who, int equipmentId) {
+        int millis = lockHoldMillis;
+        if (millis <= 0) {
+            return;
+        }
+        server.log(HOLD + " " + who + ": keeping the lock on item " + equipmentId + " for " + millis + " ms");
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     // Used in finally: a second error here would only hide the first one.
