@@ -1,0 +1,208 @@
+# CrisisSync - Sprint Backlog (Group G12)
+
+Course 61756, Assignment 2. This file is kept in the repository and updated at the end of every sprint,
+so its Git history shows how the plan changed over time.
+
+## Team
+
+| Name | Email | Scrum role | Main areas |
+|------|-------|------------|------------|
+| Or Elimelech | Or.Elimelech@e.braude.ac.il | Product Owner, Developer | Architecture and UML model, DAO layer, client controllers, documentation |
+| Eyal Hirsch | Eyal.Hirsch@e.braude.ac.il | Developer (technical lead) | Server, MySQL and concurrency (Race Condition), server monitor, server JAR |
+| Liron Skverchak | Liron.Skverchak@e.braude.ac.il | Scrum Master, Developer | JavaFX client screens, client JAR, SQL script, testing |
+
+ID numbers appear only in the copy of this file inside the submission ZIP. The repository is public,
+so we keep them out of GitHub.
+
+### How we chose the roles
+
+We took the roles from the team agreement we wrote in Assignment 1 together with our lecturer,
+not from who volunteered first:
+
+- **Liron - Scrum Master.** In our agreement Liron is the team coordinator: sets the meetings,
+  sends the agenda, follows up on deadlines and runs the "what is not working for us?" round.
+  Keeping the process running and clearing blockers, without managing anyone, is what a Scrum
+  Master does.
+- **Or - Product Owner.** Our agreement gives Or the final review of every deliverable, the check of
+  every idea against the requirements, and the contact with the course staff. So Or owns the Product
+  Backlog, decides when a task really meets the requirements of Assignment 1, and speaks for the
+  customer.
+- **Eyal - technical lead.** Eyal brings options and plans, and is the "critical voice" who says out
+  loud when something does not work. In practice he leads the server side.
+
+All three of us are also developers. In a team of three this is normal, but it means the Product
+Owner and the Scrum Master also write code.
+
+**A team of three, not four.** The assignment lists four areas: server/DB/concurrency, OCSF/broadcast,
+JavaFX client, and architecture/UML/testing. We split them this way: Eyal owns the server side of
+OCSF (sending the update to all clients), Or owns the client side (receiving it and refreshing), and
+testing is shared by everyone in the full rehearsal.
+
+**Backups** (from our agreement): Liron backs up Eyal, Or backs up Liron, Eyal backs up Or.
+
+## How we work
+
+- **Sprints:** one week, Monday to Sunday, so that every sprint starts with our Monday meeting. We
+  received Assignment 2 on Tuesday 24.11, so Sprint 1 is a short first week (24.11 to 29.11). The last
+  sprint is short too, because it ends with the submission on 17.12 at 08:30 and the defense on the
+  same day. The sprint dates in the assignment are only a suggestion, and we fitted them to our week.
+- **Meetings:** Monday and Friday mornings on Discord, two hours each. The Monday meeting is sprint
+  planning, the Friday meeting is a mid-sprint check, and the next Monday starts with the review of
+  the sprint that ended. In the week before a submission we meet in person at the college.
+- **Capacity:** 8-10 hours per person per week (up to 12 in submission weeks), so about 24-30 team
+  hours per sprint, and up to 36 in a submission week. We add 20% to every estimate, as agreed.
+- **Estimates:** in hours. A task owned by **Everyone** is estimated per person, so it costs three
+  times its estimate in team hours. Each sprint shows its planned team hours next to the capacity.
+- **Status:** **To do** and **In progress** while a sprint is running. At the end of a sprint every task
+  is **Done** or **Carried over**.
+- **Git:** one branch per task (`<name>/<task>`), a pull request for every branch, and a review by
+  another team member before merging into `main`. Everyone commits from their own account.
+- **Definition of Done:** the code compiles, it was tested the way the task describes, another team
+  member reviewed the pull request, it is merged into `main`, and the UML model still matches it.
+
+## Product Backlog
+
+All development tasks until the final submission (Assignment 3). Each item comes from the use cases
+and requirements of Assignment 1 (`Assignment1/REQUIREMENTS.md`). Estimates are in hours and already
+include our 20% buffer. Priority: **M** = must, **S** = should, **C** = could.
+
+### Assignment 2 - design and prototype
+
+| ID | Item | Source | Priority | Estimate |
+|----|------|--------|----------|----------|
+| PB-01 | Activity diagrams: reservation and completion, SLA report | UC-16, UC-17, UC-26, UC-27, UC-06, UC-08 | M | 10 |
+| PB-02 | ECB Class diagram with a design pattern (Strategy) | UC-16 to UC-30, FR-RES-11 | M | 14 |
+| PB-03 | Package diagram | Architecture | M | 4 |
+| PB-04 | Sequence diagrams: reservation (incl. race condition), SLA report | UC-16, UC-16a, UC-20, UC-26, UC-05, UC-08 | M | 12 |
+| PB-05 | Development environment and the `crisissync_proto` database | Assignment 2 | M | 3 |
+| PB-06 | Maven project with four modules | Assignment 2 | M | 2 |
+| PB-07 | Shared entities and protocol messages | Class diagram | M | 4 |
+| PB-08 | DAO layer: JDBC, row locks, version check | FR-RES-05, NFR-REL-01, NFR-REL-02 | M | 6 |
+| PB-09 | OCSF server and race condition handling | FR-RES-05, FR-RES-07, NFR-REL-01 | M | 8 |
+| PB-10 | Server monitor screen | Assignment 2 | M | 6 |
+| PB-11 | Client controllers and live updates | NFR-PERF-02, FR-RES-07 | M | 6 |
+| PB-12 | Client JavaFX screens | NFR-USA-01 | M | 8 |
+| PB-13 | SQL script in the repository | Assignment 2 | M | 1 |
+| PB-14 | Server JAR (`G12_Prototype_Server.jar`) | Assignment 2 | M | 2 |
+| PB-15 | Full rehearsal of the four test scenarios on separate computers | Assignment 2 | M | 4 |
+| PB-16 | Update the UML model to match the code | Assignment 2 | M | 4 |
+| PB-17 | `ARCHITECTURE.md` | Assignment 2 | M | 5 |
+| PB-18 | `SPRINT_BACKLOG.md` | Assignment 2 | M | 4 |
+| PB-19 | Client JAR (`G12_Prototype_Client.jar`) without the MySQL driver | Assignment 2 | M | 2 |
+
+### Assignment 3 - full system
+
+| ID | Item | Source | Priority | Estimate |
+|----|------|--------|----------|----------|
+| PB-20 | Log in, sessions and role-based authorization | UC-01, NFR-SEC-01 | M | 10 |
+| PB-21 | Manage user accounts and permissions | UC-02 | S | 8 |
+| PB-22 | Load initial data | UC-03 | S | 6 |
+| PB-23 | Open an event, create tasks, edit task dependencies | UC-13, UC-14, UC-15 | M | 14 |
+| PB-24 | Event status screen with live push and reconnect | UC-19, NFR-PERF-02, NFR-REL-04, NFR-USA-02 | M | 12 |
+| PB-25 | Manual bundle reservation with full validation | UC-16, UC-16a, UC-17, FR-RES-01 to FR-RES-07, NFR-USA-01 | M | 16 |
+| PB-26 | Automatic allocation (Strategy) with up to two alternatives | UC-18, UC-18a, FR-RES-11 | S | 12 |
+| PB-27 | Task completion: release resources and promote dependent tasks | UC-26, UC-27, FR-RES-08, FR-RES-09 | M | 12 |
+| PB-28 | Replacement or waiver of a missing resource | UC-25, FR-RES-12, FR-RES-14 | S | 8 |
+| PB-29 | Field crew: assigned tasks, shift start, malfunction report | UC-28, UC-29, UC-30, FR-RES-13 | S | 10 |
+| PB-30 | Logistics: maintenance status, transfer, crew availability | UC-10, UC-11, UC-12 | S | 8 |
+| PB-31 | Cancel a task (with dependents) and cancel an event | UC-20, UC-20a, UC-21 | S | 8 |
+| PB-32 | Close an event: operating costs and settlement | UC-22, UC-22a, UC-23, UC-24 | C | 10 |
+| PB-33 | Audit log for reservations and completions | FR-RES-10 | M | 5 |
+| PB-34 | Monthly report job and recovery at startup | UC-06, FR-RPT-01, FR-RPT-06 | M | 8 |
+| PB-35 | SLA report: calculation, on demand, viewing | UC-05, UC-08, FR-RPT-02 to FR-RPT-05, FR-RPT-07, FR-RPT-08, NFR-PERF-03, NFR-USA-03 | M | 14 |
+| PB-36 | Resource utilization report | UC-07 | C | 8 |
+| PB-37 | Event history | UC-04 | C | 6 |
+| PB-38 | TLS for client-server messages | NFR-SEC-02 | S | 6 |
+| PB-39 | Crash recovery tests | NFR-REL-03 | S | 5 |
+| PB-40 | Load tests: 20 dispatchers, 100 concurrent requests | NFR-PERF-01, NFR-REL-01 | S | 6 |
+
+## Sprints
+
+Team hours count an **Everyone** task three times (see "Estimates" above).
+
+### Sprint 1 - 24.11 to 29.11
+
+**Goal:** the full UML model of Part A, and the foundations of the prototype: environment, database,
+project structure, shared classes and the DAO layer.
+
+**Planned:** 61 team hours. **Capacity:** about 24-30.
+
+| Task | Item | Owner | Estimate | Status |
+|------|------|-------|----------|--------|
+| Activity diagram 1: reservation, completion and release | PB-01 | Or | 5 | Done |
+| Activity diagram 2: SLA report | PB-01 | Or | 5 | Done |
+| ECB Class diagram with Strategy | PB-02 | Eyal | 14 | Done |
+| Package diagram | PB-03 | Or | 4 | Done |
+| Sequence diagrams 1 and 2, VP project file | PB-04 | Liron | 12 | Done |
+| Export PNG images, upload Part A (PR #1) | PB-01 to PB-04 | Everyone | 2 | Done |
+| Environment and database | PB-05 | Or, Eyal | 2 | Done |
+| Environment and database | PB-05 | Liron | 1 | Carried over |
+| Maven skeleton | PB-06 | Eyal | 2 | Done |
+| Shared entities and protocol messages (PR #2) | PB-07 | Or | 4 | Done |
+| DAO layer with row locks and version check (PR #3) | PB-08 | Or | 6 | Done |
+
+**Review:** we planned about twice our normal capacity on purpose. Part A is half of the grade, and
+we wanted it finished early to leave the coming weeks for the prototype, so we treated this week like
+a submission week and worked through the weekend. Part A was done with two days to spare, and we used
+them to start the prototype. Because the Class and Sequence diagrams already named every class and
+method, the shared classes and the DAO layer took less than estimated. Liron was not available at the
+end of the week, so Liron's environment setup moved to Sprint 2.
+
+### Sprint 2 - 30.11 to 6.12
+
+**Goal:** the server, the race condition handling and the client side, so that the whole prototype
+runs in IntelliJ. This file was written in the planning meeting on 30.11.
+
+**Planned:** 47 team hours. **Capacity:** about 24-30.
+
+| Task | Item | Owner | Estimate | Status |
+|------|------|-------|----------|--------|
+| OCSF server and race condition handling (PR #4) | PB-09 | Eyal | 8 | Done |
+| Client controllers, tested against the server (PR #5) | PB-11 | Or | 6 | Done |
+| Server monitor screen (PR #6) | PB-10 | Eyal | 6 | Done |
+| First version of this file | PB-18 | Or | 2 | In progress |
+| Environment and database (carried over) | PB-05 | Liron | 1 | To do |
+| Client JavaFX screens: login, equipment table, update, filter, conflict alert | PB-12 | Liron | 8 | To do |
+| SQL script in the repository | PB-13 | Liron | 1 | To do |
+| Server JAR | PB-14 | Eyal | 2 | To do |
+| Update the UML model to match the code | PB-16 | Or | 4 | To do |
+| `ARCHITECTURE.md`: design pattern and race condition sections | PB-17 | Or | 3 | To do |
+| Review every pull request of the sprint | - | Everyone | 2 | To do |
+
+**Note (30.11):** the plan is above our capacity because of the first three tasks (20 hours of
+estimates). We wrote those estimates before Sprint 1, when we did not yet know how much the model
+would speed us up. In practice the server, the monitor screen and the client controllers were
+finished and tested together on the first day of the sprint, in one long joint session. The rest of
+the sprint is 27 team hours, which fits our capacity. As agreed, Or (Liron's backup) covers the
+coordination until Liron is available again.
+
+### Sprint 3 - 7.12 to 13.12 (planned)
+
+**Goal:** the prototype runs from the JAR files on separate computers and passes the four test
+scenarios of the assignment. Documentation is complete.
+
+**Planned:** 29 team hours. **Capacity:** about 24-30.
+
+| Task | Item | Owner | Estimate | Status |
+|------|------|-------|----------|--------|
+| Client JAR, and a check that it contains no MySQL driver | PB-19 | Liron | 2 | To do |
+| Test checklist for the four scenarios (connect/disconnect, READ, WRITE, race condition) | PB-15 | Liron | 2 | To do |
+| Full rehearsal on separate computers, led by the checklist | PB-15 | Everyone | 4 | To do |
+| Network and firewall setup on the server computer | PB-15 | Eyal | 1 | To do |
+| Fixes found in the rehearsal | - | Everyone | 3 | To do |
+| `ARCHITECTURE.md`: final version with all diagram images | PB-17 | Or | 2 | To do |
+| Update `README.md` | - | Eyal | 1 | To do |
+
+### Sprint 4 - 14.12 to 17.12 (planned, short final sprint)
+
+**Goal:** submit on time and defend the prototype.
+
+**Planned:** 17 team hours. **Capacity:** about 20 for four days of a submission week.
+
+| Task | Item | Owner | Estimate | Status |
+|------|------|-------|----------|--------|
+| Final update of this file | PB-18 | Liron | 2 | To do |
+| Last check before the defense: reset the database, run both JARs | PB-15 | Liron | 1 | To do |
+| Add the ID numbers to the copy of this file in the ZIP (not to GitHub) | PB-18 | Or | 1 | To do |
+| Build the ZIP and submit on Moodle with the GitHub link | - | Or | 1 | To do |
+| Defense preparation: every member explains and changes their own code | - | Everyone | 4 | To do |
