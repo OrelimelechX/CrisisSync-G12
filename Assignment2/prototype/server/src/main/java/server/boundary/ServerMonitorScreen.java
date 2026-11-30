@@ -101,6 +101,21 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
         clientTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         logView = new ListView<>();
         logView.setPrefWidth(520);
+        // Each log line is drawn in the color chosen by logStyle().
+        logView.setCellFactory(list -> new ListCell<>() {
+            @Override
+            protected void updateItem(String line, boolean empty) {
+                super.updateItem(line, empty);
+                if (empty || line == null) {
+                    setText(null);
+                    setStyle("");
+                    return;
+                }
+                setText(line);
+                setStyle(logStyle(line));
+            }
+        });
+        logView.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 12px;");
         BorderPane root = new BorderPane();
         root.setTop(top);
         root.setCenter(clientTable);
@@ -185,6 +200,29 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
     public void appendLog(String line) {
         logView.getItems().add(line);
         logView.scrollTo(logView.getItems().size() - 1);
+    }
+
+    // The color of one log line, by the word after the time: green for the winner, red for the blocked.
+    private static String logStyle(String line) {
+        if (line.contains(" WON ")) {
+            return "-fx-text-fill: #0c8f7a; -fx-font-weight: bold;";
+        }
+        if (line.contains(" BLOCKED ")) {
+            return "-fx-text-fill: #c92a2a; -fx-font-weight: bold;";
+        }
+        if (line.contains("FAILED") || line.contains(" ERROR ")) {
+            return "-fx-text-fill: #c92a2a;";
+        }
+        if (line.contains(" LOCK ") || line.contains(" HOLD ")) {
+            return "-fx-text-fill: #d9480f;";
+        }
+        if (line.contains(" DISCONNECTED ")) {
+            return "-fx-text-fill: #868e96;";
+        }
+        if (line.contains(" CONNECTED ")) {
+            return "-fx-text-fill: #1b6ec2;";
+        }
+        return "";
     }
 
     // A client connected. If the same computer has a DISCONNECTED row, reuse it; otherwise add a row.
