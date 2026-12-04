@@ -1,9 +1,12 @@
 -- CrisisSync G12 - prototype database (Assignment 2, Part B)
--- Run once in MySQL Workbench before starting the server.
+-- Run in MySQL Workbench before starting the server.
 -- The schema is created here by hand, never from the Java code.
+-- Running it again is a full reset: the table is dropped and the 5 items return with version = 1.
 
 CREATE DATABASE IF NOT EXISTS crisissync_proto;
 USE crisissync_proto;
+
+DROP TABLE IF EXISTS Equipment;
 
 CREATE TABLE Equipment (
     equipment_id        INT PRIMARY KEY,
@@ -22,5 +25,6 @@ INSERT INTO Equipment VALUES
 (104, 'DecontaminationTent', 'Available',    3, 110,  NOW(), 1),
 (105, 'Generator',           'Reserved',     2, 630,  NOW(), 1);
 
--- Before each Race Condition demo: return item 101 to Available
--- UPDATE Equipment SET status = 'Available', current_station_id = 1, last_status_update = NOW() WHERE equipment_id = 101;
+-- Before each Race Condition demo: return item 101 to Available.
+-- version goes up like in every other change, so a client that still holds the old version gets a Conflict.
+-- UPDATE Equipment SET status = 'Available', current_station_id = 1, last_status_update = NOW(), version = version + 1 WHERE equipment_id = 101;
