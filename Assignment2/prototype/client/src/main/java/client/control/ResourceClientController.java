@@ -25,8 +25,14 @@ public class ResourceClientController extends ClientController {
     private Runnable onUpdateSuccess;
     // What the screen does when another client changed the item first (Race Condition).
     private Consumer<String> onConflict;
-    // What the screen does on any other error.
+    // What the screen does on any other error, including a change the server's rules reject.
     private Consumer<String> onError;
+    // What the screen does when another client changed data: gets the numbers of the changed items.
+    private Consumer<List<Integer>> onLiveUpdate;
+
+    // The status filter of the last list request (null = all items). Every refresh asks for the same
+    // filter again, so the server keeps doing the filtering (READ with WHERE).
+    private EquipmentStatus lastFilter;
 
     public ResourceClientController(CrisisSyncClient client) {
         super(client);
@@ -48,6 +54,10 @@ public class ResourceClientController extends ClientController {
         this.onError = onError;
     }
 
+    public void setOnLiveUpdate(Consumer<List<Integer>> onLiveUpdate) {
+        this.onLiveUpdate = onLiveUpdate;
+    }
+
     // Tells the screen about an error. Without a screen (for example in a test), prints it.
     private void reportError(String message) {
         if (onError != null) {
@@ -59,24 +69,24 @@ public class ResourceClientController extends ClientController {
 
     // Asks the server for all equipment. The list arrives later in handleResponse().
     public void requestEquipmentList() {
+        requestEquipmentList(null);
+    }
+
+    // READ with a filter: only items with this status. null means all items.
+    // The filter is remembered for the refreshes that follow.
+    public void requestEquipmentList(EquipmentStatus status) {
+        lastFilter = status;
+        Map<String, Object> parameters = status == null ? Map.of() : Map.of(Request.PARAM_STATUS, status);
         try {
-            send(MessageType.GetEquipment, Map.of());
+            send(MessageType.GetEquipment, parameters);
         } catch (IOException e) {
             reportError("Failed to request equipment list: " + e.getMessage());
         }
     }
 
-    // READ with a filter: only items with this status. null means all items.
-    public void requestEquipmentList(EquipmentStatus status) {
-        if (status == null) {
-            requestEquipmentList();
-            return;
-        }
-        try {
-            send(MessageType.GetEquipment, Map.of(Request.PARAM_STATUS, status));
-        } catch (IOException e) {
-            reportError("Failed to request equipment list: " + e.getMessage());
-        }
+    // Asks again for the list the screen shows now, with the same filter.
+    private void refresh() {
+        requestEquipmentList(lastFilter);
     }
 
     // Asks the server to change the status and station of one item.
@@ -118,16 +128,21 @@ public class ResourceClientController extends ClientController {
                     System.out.println("Conflict: " + response.getErrorMessage());
                 }
                 // Show the loser what is really saved in MySQL now.
-                requestEquipmentList();
+                refresh();
             } else {
-                reportError("Failed to update equipment status: " + response.getErrorMessage());
+                // The server's text is already written for the user (for example
+                // "Item 103 is out of service and cannot be reserved."), so it is passed on as is.
+                reportError(response.getErrorMessage());
             }
         }
     }
 
     @Override
     public void handleUpdate(UpdateMessage update) {
-        // Live sync: another client changed data, so ask for the fresh list.
-        requestEquipmentList();
+        // Live sync: first tell the screen which items changed, then ask for the fresh list.
+        if (onLiveUpdate != null) {
+            onLiveUpdate.accept(update.getChangedResourceIds());
+        }
+        refresh();
     }
 }
