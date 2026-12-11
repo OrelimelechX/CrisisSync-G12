@@ -1,21 +1,27 @@
 package client.boundary;
 
+import atlantafx.base.controls.Card;
+import atlantafx.base.theme.Styles;
 import client.control.LoginController;
-
+import common.ui.Tone;
+import common.ui.UiKit;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
+import org.kordamp.ikonli.feather.Feather;
 
 /**
  * The login screen: the user types the server IP and port and connects.
  */
 public class LoginScreen {
+    private static final double CARD_WIDTH = 380;
 
     private final CrisisSyncClientApp app;
     private final LoginController loginController;
@@ -31,43 +37,39 @@ public class LoginScreen {
     }
 
     /**
-     * Builds the login screen.
+     * Builds the login screen: one card in the middle of the window.
      */
     public Scene createScene() {
-        Label title = new Label("CrisisSync");
-        title.setFont(new Font(30));
+        hostField = UiKit.textField("Server IP, e.g. 192.168.1.10", Feather.SERVER);
+        portField = UiKit.textField("Port", Feather.HASH);
+        portField.setText("5555");
+        portField.setPrefColumnCount(5);
 
-        Label hostLabel = new Label("Server IP");
-        hostField = new TextField();
-        hostField.setPromptText("Server IP, e.g. 192.168.1.10");
-
-        Label portLabel = new Label("Port");
-        portField = new TextField("5555");
-
-        connectButton = new Button("Connect");
+        connectButton = new Button("Connect", UiKit.buttonIcon(Feather.LOG_IN));
+        connectButton.getStyleClass().add(Styles.ACCENT);
+        connectButton.setMaxWidth(Double.MAX_VALUE);
+        // Enter in any field presses Connect.
+        connectButton.setDefaultButton(true);
         connectButton.setOnAction(event -> onConnect());
 
         messageLabel = new Label();
+        messageLabel.setWrapText(true);
 
-        // Add all components to the login screen.
-        VBox root = new VBox(10);
-        root.getChildren().addAll(
-                title,
-                hostLabel,
-                hostField,
-                portLabel,
-                portField,
-                connectButton,
-                messageLabel
-        );
+        VBox hostBox = UiKit.field("Server IP", hostField);
+        HBox fields = new HBox(UiKit.GAP, hostBox, UiKit.field("Port", portField));
+        HBox.setHgrow(hostBox, Priority.ALWAYS);
 
+        Card card = UiKit.card(
+                new VBox(4, UiKit.appTitle("CrisisSync", Feather.PACKAGE),
+                        UiKit.caption("Equipment management · connect to the server")),
+                new VBox(UiKit.GAP, fields, connectButton, messageLabel));
+        card.setMaxWidth(CARD_WIDTH);
+        card.setMaxHeight(VBox.USE_PREF_SIZE);
+
+        StackPane root = new StackPane(card);
         root.setAlignment(Pos.CENTER);
-        root.setMaxWidth(250);
-
-        VBox container = new VBox(root);
-        container.setAlignment(Pos.CENTER);
-
-        return new Scene(container, 500, 350);
+        root.getStyleClass().add(Styles.BG_SUBTLE);
+        return new Scene(root, 560, 400);
     }
 
     /**
@@ -97,7 +99,8 @@ public class LoginScreen {
             return;
         }
 
-        messageLabel.setTextFill(Color.BLACK);
+        Tone.clear(messageLabel);
+        messageLabel.getStyleClass().add(Styles.TEXT_MUTED);
         messageLabel.setText("Connecting...");
         connectButton.setDisable(true);
 
@@ -109,7 +112,7 @@ public class LoginScreen {
                 if (connected) {
                     app.showEquipmentScreen();
                 } else {
-                    showError("Connection failed");
+                    showError("Connection failed. Check the IP and port, and that the server is running.");
                     connectButton.setDisable(false);
                 }
             });
@@ -120,7 +123,8 @@ public class LoginScreen {
      * Shows an error message in red under the Connect button.
      */
     public void showError(String message) {
-        messageLabel.setTextFill(Color.RED);
+        messageLabel.getStyleClass().remove(Styles.TEXT_MUTED);
+        Tone.DANGER.paintText(messageLabel);
         messageLabel.setText(message);
     }
 }

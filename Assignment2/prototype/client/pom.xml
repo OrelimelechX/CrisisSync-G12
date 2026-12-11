@@ -22,5 +22,11 @@
             <artifactId>common</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- The shared UI kit. AtlantaFX and Ikonli come through it. No MySQL driver here (PB-19). -->
+        <dependency>
+            <groupId>il.ac.braude.crisissync</groupId>
+            <artifactId>common-ui</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>

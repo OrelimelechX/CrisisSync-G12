@@ -3,7 +3,7 @@ package client.boundary;
 import client.control.CrisisSyncClient;
 import client.control.LoginController;
 import client.control.ResourceClientController;
-
+import common.ui.ThemeSwitch;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Scene;
@@ -30,6 +30,8 @@ public class CrisisSyncClientApp extends Application {
     @Override
     public void start(Stage stage) {
         primaryStage = stage;
+        // The look of every screen and dialog (AtlantaFX). The program always opens light.
+        ThemeSwitch.apply(false);
 
         // Register the controller once, so after a reconnect no message is handled twice.
         client.registerController(resourceController);
@@ -79,6 +81,11 @@ public class CrisisSyncClientApp extends Application {
 
         // Request all equipment only after the connection-lost handler is set.
         resourceController.requestEquipmentList();
+    }
+
+    // The server this client is connected to, for example "192.168.1.23:5555", for the screen's header.
+    public String serverAddress() {
+        return client.getHost() + ":" + client.getPort();
     }
 
     /**

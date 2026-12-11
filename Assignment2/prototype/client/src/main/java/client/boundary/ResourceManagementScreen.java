@@ -1,54 +1,79 @@
 package client.boundary;
 
+import atlantafx.base.controls.CustomTextField;
+import atlantafx.base.controls.Spacer;
+import atlantafx.base.theme.Styles;
 import client.control.LoginController;
 import client.control.ResourceClientController;
-
 import common.entity.Equipment;
 import common.entity.EquipmentStatus;
 import common.entity.EquipmentType;
-
+import common.ui.Palette;
+import common.ui.ThemeSwitch;
+import common.ui.Tone;
+import common.ui.UiKit;
 import javafx.application.Platform;
-import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
+import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.text.Font;
+import org.kordamp.ikonli.feather.Feather;
 
-import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 /**
- * The equipment screen: shows the equipment table, updates status and station,
- * filters by status, and shows success, conflict and error messages.
+ * The equipment screen of the logistics officer: a sidebar (the app, the equipment types, the connection),
+ * and a page with the status chips and the search, the equipment table, and the details panel with the quick actions.
+ * It is built from parts (TypeList, EquipmentTable, DetailsPanel) and the shared kit in common.ui;
+ * this class puts them together and runs the conversation with the controller.
  */
 public class ResourceManagementScreen {
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
+    private static final double SIDEBAR_WIDTH = 250;
+    private static final double PAGE_PADDING = 16;
+    // The status chips, in order. null = all statuses.
+    private static final EquipmentStatus[] STATUS_CHIPS =
+            {null, EquipmentStatus.Available, EquipmentStatus.Reserved, EquipmentStatus.OutOfService};
 
     private final CrisisSyncClientApp app;
     private final LoginController loginController;
     private final ResourceClientController resourceController;
 
-    private TableView<Equipment> equipmentTable;
-    private ComboBox<EquipmentStatus> statusBox;
+    // Named as in the class diagram.
+    private EquipmentTable equipmentTable;
     private TextField stationField;
-    private ComboBox<String> filterBox;
-    private Label statusLabel;
-    private Label selectedEquipmentLabel;
-
-    // Save the equipment selected by the user.
-    // Its version is the one the user saw, and it is sent with the update (Race Condition check).
+    // The item chosen in the table, with the version the user sees. Its version is sent with every
+    // change, so the server can tell when another client changed it first (Race Condition).
     private Equipment selectedEquipment;
 
-    // Check if the table is being refreshed.
-    private boolean refreshingTable = false;
+    private TypeList typeList;
+    private DetailsPanel details;
+    private final ToggleGroup statusChips = new ToggleGroup();
+    private final Label pageTitle = new Label();
+    private final Label pageSummary = UiKit.caption("");
+    private Label liveLabel;
+    // The list the table shows now (after the status filter), for the page title's count.
+    private List<Equipment> shownEquipment = List.of();
+    // After a conflict: the item the change was for, and the server's message, until the fresh list
+    // arrives and tells what the item looks like now (FR-RES-07). 0 = no conflict waiting.
+    private int conflictItemId;
+    private String conflictMessage;
+    // What the last change asked for, for the "Saved" message, for example "Item 107 is now Reserved at station 3.".
+    private String lastChange;
 
     public ResourceManagementScreen(CrisisSyncClientApp app,
                                     LoginController loginController,
@@ -62,173 +87,129 @@ public class ResourceManagementScreen {
      * Builds the equipment screen and connects it to the controller.
      */
     public Scene createScene() {
-        Label title = new Label("Equipment Management");
-        title.setFont(new Font(30));
+        equipmentTable = new EquipmentTable();
+        typeList = new TypeList();
+        details = new DetailsPanel();
+        stationField = details.stationField();
 
-        statusLabel = new Label("Connected to server");
-        statusLabel.setTextFill(Color.GREEN);
-
-        // Create the status filter.
-        Label filterLabel = new Label("Filter by status");
-        filterBox = new ComboBox<>();
-        filterBox.getItems().addAll(
-                "All",
-                "Available",
-                "Reserved",
-                "OutOfService"
-        );
-        filterBox.setValue("All");
-        filterBox.setOnAction(event -> onFilterChanged());
-
-        // Refresh the table using the current filter.
-        Button refreshButton = new Button("Refresh");
-        refreshButton.setOnAction(event -> requestFilteredEquipment());
-
-        // Disconnect and return to the login screen.
-        Button disconnectButton = new Button("Disconnect");
-        disconnectButton.setOnAction(event -> onDisconnect());
-
-        buildEquipmentTable();
-
-        // Create the fields for updating equipment.
-        selectedEquipmentLabel = new Label("Selected equipment: None");
-
-        Label newStatusLabel = new Label("New Status");
-        statusBox = new ComboBox<>();
-        statusBox.getItems().addAll(EquipmentStatus.values());
-        statusBox.setPromptText("Select status");
-
-        Label stationLabel = new Label("Station ID");
-        stationField = new TextField();
-        stationField.setPromptText("Enter station ID");
-        stationField.setMaxWidth(150);
-
-        Button updateButton = new Button("Update");
-        updateButton.setOnAction(event -> onUpdateStatus());
-
-        // Listen for changes in the selected row.
-        equipmentTable.getSelectionModel().selectedItemProperty().addListener(
-                (observable, oldEquipment, newEquipment) -> onSelectEquipment(newEquipment));
-
+        equipmentTable.selectedEquipmentProperty().addListener((obs, oldItem, newItem) -> onSelectEquipment(newItem));
+        typeList.setOnTypeChosen(type -> {
+            equipmentTable.setTypeFilter(type);
+            showPageTitle();
+        });
+        details.setOnStatusAction(this::onUpdateStatus);
+        details.setOnTransfer(this::onTransferEquipment);
         registerControllerCallbacks();
 
-        // Add all components to the equipment screen.
-        VBox root = new VBox(10);
-        root.getChildren().addAll(
-                title,
-                statusLabel,
-                filterLabel,
-                filterBox,
-                refreshButton,
-                disconnectButton,
-                equipmentTable,
-                selectedEquipmentLabel,
-                newStatusLabel,
-                statusBox,
-                stationLabel,
-                stationField,
-                updateButton
-        );
+        // The table takes all the room the details panel leaves.
+        HBox tableAndDetails = new HBox(UiKit.GAP, equipmentTable, details);
+        HBox.setHgrow(equipmentTable, Priority.ALWAYS);
+        VBox page = new VBox(UiKit.PADDING, buildPageTop(), tableAndDetails);
+        VBox.setVgrow(tableAndDetails, Priority.ALWAYS);
+        page.setPadding(new Insets(PAGE_PADDING));
+        page.getStyleClass().add(Styles.BG_SUBTLE);
+        showPageTitle();
 
-        root.setAlignment(Pos.CENTER);
+        // A thin line between the sidebar and the page, without the separator's usual side space.
+        Separator line = new Separator(Orientation.VERTICAL);
+        line.setPadding(Insets.EMPTY);
+        HBox left = new HBox(buildSidebar(), line);
+        return new Scene(new BorderPane(page, null, null, null, left), 1200, 780);
+    }
 
-        // Add space below the Update button.
-        VBox.setMargin(updateButton, new Insets(0, 0, 20, 0));
+    // ----- Building the screen -----
 
-        return new Scene(root, 900, 600);
+    /**
+     * The sidebar, from top to bottom: the app name and the connection state, the equipment types,
+     * and at the bottom the server address, the light / dark switch and Disconnect.
+     */
+    private VBox buildSidebar() {
+        Label appName = new Label("CrisisSync");
+        appName.getStyleClass().addAll(Styles.TITLE_4, Styles.TEXT_BOLD);
+        HBox brand = new HBox(UiKit.GAP, UiKit.iconSquare(Feather.PACKAGE, 18, Tone.ACCENT),
+                new VBox(appName, UiKit.caption("Equipment")));
+        brand.setAlignment(Pos.CENTER_LEFT);
+
+        liveLabel = UiKit.caption("Live updates on", Feather.RADIO);
+        liveLabel.setWrapText(true);
+        VBox connection = new VBox(UiKit.SMALL_GAP, UiKit.badge("Connected", Tone.SUCCESS, Feather.LINK), liveLabel);
+        connection.setAlignment(Pos.CENTER_LEFT);
+
+        VBox types = new VBox(UiKit.SMALL_GAP, UiKit.caption("Equipment types"), typeList);
+
+        // Pushes the footer down to the bottom of the window.
+        Region push = new Region();
+        VBox.setVgrow(push, Priority.ALWAYS);
+
+        Label server = UiKit.caption("Server " + app.serverAddress(), Feather.SERVER);
+        HBox theme = new HBox(UiKit.caption("Theme"), new Spacer(), ThemeSwitch.create());
+        theme.setAlignment(Pos.CENTER_LEFT);
+
+        // The opposite of Connect on the login screen: closes the connection and goes back there.
+        // Nothing is shut down, so it is a plain button and not the server's power button.
+        Button disconnectButton = new Button("Disconnect", UiKit.buttonIcon(Feather.LOG_OUT));
+        disconnectButton.setMaxWidth(Double.MAX_VALUE);
+        disconnectButton.setOnAction(e -> onDisconnect());
+
+        VBox footer = new VBox(UiKit.GAP, new Separator(), server, theme, disconnectButton);
+
+        VBox sidebar = new VBox(PAGE_PADDING, brand, connection, types, push, footer);
+        sidebar.setPadding(new Insets(PAGE_PADDING, UiKit.PADDING, PAGE_PADDING, UiKit.PADDING));
+        sidebar.setPrefWidth(SIDEBAR_WIDTH);
+        sidebar.setMinWidth(SIDEBAR_WIDTH);
+        // The sidebar is the teal part of the palette: inside it the theme's colors are the sidebar's.
+        sidebar.getStyleClass().addAll(Palette.SIDEBAR, Styles.BG_DEFAULT);
+        return sidebar;
     }
 
     /**
-     * Creates the equipment table with its 7 columns.
+     * Above the table: the chosen type as the page title with its count ("All equipment, 5 of 8 available"),
+     * the status chips (asked from the server: READ with a filter), the search box (local) and Refresh.
      */
-    private void buildEquipmentTable() {
-        equipmentTable = new TableView<>();
+    private HBox buildPageTop() {
+        pageTitle.getStyleClass().add(Styles.TITLE_3);
+        VBox heading = new VBox(2, pageTitle, pageSummary);
 
-        // ID column.
-        TableColumn<Equipment, Integer> idColumn =
-                new TableColumn<>("ID");
-
-        idColumn.setCellValueFactory(rowData -> {
-            Equipment equipment = rowData.getValue();
-            int id = equipment.getResourceId();
-            return new ReadOnlyObjectWrapper<>(id);
+        HBox chips = new HBox();
+        for (int i = 0; i < STATUS_CHIPS.length; i++) {
+            EquipmentStatus status = STATUS_CHIPS[i];
+            ToggleButton chip = new ToggleButton(status == null ? "All" : status.displayName());
+            chip.setUserData(status);
+            chip.setToggleGroup(statusChips);
+            // Joined into one segmented control.
+            chip.getStyleClass().add(i == 0 ? Styles.LEFT_PILL
+                    : i == STATUS_CHIPS.length - 1 ? Styles.RIGHT_PILL : Styles.CENTER_PILL);
+            chips.getChildren().add(chip);
+        }
+        statusChips.selectToggle(statusChips.getToggles().get(0));
+        statusChips.selectedToggleProperty().addListener((obs, oldChip, newChip) -> {
+            if (newChip == null) {
+                // A click on the chosen chip would leave none chosen: keep the old one.
+                statusChips.selectToggle(oldChip);
+            } else {
+                // Ask the server for the list with the new filter (READ with WHERE).
+                requestFilteredEquipment();
+            }
         });
-        equipmentTable.getColumns().add(idColumn);
 
-        // Type column.
-        TableColumn<Equipment, EquipmentType> typeColumn =
-                new TableColumn<>("Type");
+        CustomTextField search = UiKit.textField("Search by number or type", Feather.SEARCH);
+        search.setPrefColumnCount(18);
+        search.textProperty().addListener((obs, oldText, text) -> equipmentTable.setSearchText(text));
 
-        typeColumn.setCellValueFactory(rowData -> {
-            Equipment equipment = rowData.getValue();
-            EquipmentType type = equipment.getEquipmentType();
-            return new ReadOnlyObjectWrapper<>(type);
-        });
-        equipmentTable.getColumns().add(typeColumn);
+        // With live updates the list refreshes by itself; this is only for when something seems stuck.
+        Button refreshButton = UiKit.iconButton(Feather.REFRESH_CW, "Refresh the list");
+        refreshButton.setOnAction(e -> requestFilteredEquipment());
 
-        // Status column.
-        TableColumn<Equipment, EquipmentStatus> statusColumn =
-                new TableColumn<>("Status");
+        HBox pageTop = new HBox(UiKit.GAP, heading, new Spacer(), chips, search, refreshButton);
+        pageTop.setAlignment(Pos.CENTER_LEFT);
+        return pageTop;
+    }
 
-        statusColumn.setCellValueFactory(rowData -> {
-            Equipment equipment = rowData.getValue();
-            EquipmentStatus status = equipment.getStatus();
-            return new ReadOnlyObjectWrapper<>(status);
-        });
-        equipmentTable.getColumns().add(statusColumn);
-
-        // Station column.
-        TableColumn<Equipment, Integer> stationColumn =
-                new TableColumn<>("Station");
-
-        stationColumn.setCellValueFactory(rowData -> {
-            Equipment equipment = rowData.getValue();
-            int stationId = equipment.getCurrentStationId();
-            return new ReadOnlyObjectWrapper<>(stationId);
-        });
-        equipmentTable.getColumns().add(stationColumn);
-
-        // Engine hours column.
-        TableColumn<Equipment, Integer> engineHoursColumn =
-                new TableColumn<>("Engine hours");
-
-        engineHoursColumn.setCellValueFactory(rowData -> {
-            Equipment equipment = rowData.getValue();
-            int engineHours = equipment.getEngineHours();
-            return new ReadOnlyObjectWrapper<>(engineHours);
-        });
-        equipmentTable.getColumns().add(engineHoursColumn);
-
-        // Last update column.
-        TableColumn<Equipment, LocalDateTime> lastUpdateColumn =
-                new TableColumn<>("Last update");
-
-        lastUpdateColumn.setCellValueFactory(rowData -> {
-            Equipment equipment = rowData.getValue();
-            LocalDateTime lastUpdate = equipment.getLastStatusUpdate();
-            return new ReadOnlyObjectWrapper<>(lastUpdate);
-        });
-        equipmentTable.getColumns().add(lastUpdateColumn);
-
-        // Version column.
-        TableColumn<Equipment, Integer> versionColumn =
-                new TableColumn<>("Version");
-
-        versionColumn.setCellValueFactory(rowData -> {
-            Equipment equipment = rowData.getValue();
-            int version = equipment.getVersion();
-            return new ReadOnlyObjectWrapper<>(version);
-        });
-        equipmentTable.getColumns().add(versionColumn);
-
-        // Set column widths.
-        idColumn.setPrefWidth(50);
-        typeColumn.setPrefWidth(180);
-        statusColumn.setPrefWidth(110);
-        stationColumn.setPrefWidth(70);
-        engineHoursColumn.setPrefWidth(110);
-        lastUpdateColumn.setPrefWidth(240);
-        versionColumn.setPrefWidth(80);
+    // The page title follows the chosen type, and its count follows the list and the status chip.
+    private void showPageTitle() {
+        EquipmentType type = typeList.chosenType();
+        pageTitle.setText(TypeList.nameOf(type));
+        pageSummary.setText(TypeList.summary(shownEquipment, type, statusFilter()));
     }
 
     /**
@@ -238,92 +219,84 @@ public class ResourceManagementScreen {
     private void registerControllerCallbacks() {
         resourceController.setOnEquipmentList(equipmentList ->
                 Platform.runLater(() -> displayEquipment(equipmentList)));
-
         resourceController.setOnUpdateSuccess(() ->
                 Platform.runLater(this::showUpdateSuccess));
+        resourceController.setOnConflict(message ->
+                Platform.runLater(() -> onConflict(message)));
+        resourceController.setOnError(message ->
+                Platform.runLater(() -> showError(message)));
+        resourceController.setOnLiveUpdate(changedIds ->
+                Platform.runLater(() -> showLiveUpdate(changedIds)));
+    }
 
-        resourceController.setOnConflict(conflictMessage ->
-                Platform.runLater(() -> showConflictAlert(conflictMessage)));
+    // ----- User actions -----
 
-        resourceController.setOnError(errorMessage ->
-                Platform.runLater(() -> showError(errorMessage)));
+    // A new item was chosen, or the same item arrived again with new data after a refresh.
+    private void onSelectEquipment(Equipment equipment) {
+        selectedEquipment = equipment;
+        details.show(equipment);
     }
 
     /**
-     * Saves the row the user selected, with the version the user sees now.
+     * A quick action: sends the new status, with the item's current station and the version the user sees.
+     * Returns true when the request was sent (the panel then waits for the answer).
      */
-    private void onSelectEquipment(Equipment newEquipment) {
-        // During a refresh we keep the old selected version.
-        if (refreshingTable || newEquipment == null) {
-            return;
-        }
-
-        selectedEquipment = newEquipment;
-        statusBox.setValue(selectedEquipment.getStatus());
-        stationField.setText(String.valueOf(selectedEquipment.getCurrentStationId()));
-        selectedEquipmentLabel.setText("Selected equipment: " + selectedEquipment.getResourceId());
-    }
-
-    /**
-     * Checks the fields and sends the update with the version the user saw when selecting the row.
-     */
-    public void onUpdateStatus() {
-        // Check if the user selected equipment.
+    public boolean onUpdateStatus(EquipmentStatus newStatus) {
         if (selectedEquipment == null) {
-            showStatusMessage("Select equipment first");
-            return;
+            return false;
         }
+        return sendChange(newStatus, selectedEquipment.getCurrentStationId());
+    }
 
-        // Check if the user selected a status.
-        EquipmentStatus newStatus = statusBox.getValue();
-        if (newStatus == null) {
-            showStatusMessage("Select a status");
-            return;
+    /**
+     * Moves the item to the station typed in stationField. The status stays as it is.
+     * Returns true when the request was sent.
+     */
+    public boolean onTransferEquipment() {
+        if (selectedEquipment == null) {
+            return false;
         }
-
-        // Check the station ID.
+        // A station is any whole number above 0 (there is no stations table), as the server checks.
         int stationId;
         try {
             stationId = Integer.parseInt(stationField.getText().trim());
         } catch (NumberFormatException e) {
-            showStatusMessage("Invalid station ID");
-            return;
+            stationId = 0;
         }
-
         if (stationId <= 0) {
-            showStatusMessage("Invalid station ID");
-            return;
+            details.showMessage(Tone.WARNING, "Check the station", "The station must be a whole number above 0.");
+            return false;
         }
-
-        // Send the update request with the selected version.
-        resourceController.updateEquipmentStatus(
-                selectedEquipment.getResourceId(),
-                newStatus,
-                stationId,
-                selectedEquipment.getVersion()
-        );
+        if (stationId == selectedEquipment.getCurrentStationId()) {
+            details.showMessage(Tone.WARNING, "Already there",
+                    "Item " + selectedEquipment.getResourceId() + " is already at station " + stationId + ".");
+            return false;
+        }
+        return sendChange(selectedEquipment.getStatus(), stationId);
     }
 
-    /**
-     * Clears the selection and asks the server for the list with the new filter.
-     */
-    private void onFilterChanged() {
-        clearSelectedEquipment();
-        requestFilteredEquipment();
+    // Both actions send the same request, so the server and the protocol stay as they are.
+    private boolean sendChange(EquipmentStatus status, int stationId) {
+        details.clearMessage();
+        lastChange = "Item " + selectedEquipment.getResourceId() + " is now" + statusAt(status, stationId);
+        resourceController.updateEquipmentStatus(selectedEquipment.getResourceId(), status, stationId,
+                selectedEquipment.getVersion());
+        return true;
     }
 
-    /**
-     * Requests equipment based on the selected filter.
-     */
+    // " reserved at station 5.": how the "Saved" and the conflict messages tell where an item is now.
+    private static String statusAt(EquipmentStatus status, int stationId) {
+        return " " + status.displayName().toLowerCase() + " at station " + stationId + ".";
+    }
+
+    // Asks for the list with the chosen status chip. The controller remembers it for every later refresh.
     private void requestFilteredEquipment() {
-        String selectedFilter = filterBox.getValue();
+        resourceController.requestEquipmentList(statusFilter());
+    }
 
-        if ("All".equals(selectedFilter)) {
-            resourceController.requestEquipmentList();
-        } else {
-            EquipmentStatus filterStatus = EquipmentStatus.valueOf(selectedFilter);
-            resourceController.requestEquipmentList(filterStatus);
-        }
+    // The status of the chosen chip, or null for "All".
+    private EquipmentStatus statusFilter() {
+        return (EquipmentStatus) statusChips.getSelectedToggle().getUserData();
     }
 
     /**
@@ -334,66 +307,72 @@ public class ResourceManagementScreen {
         app.showLoginScreen();
     }
 
+    // ----- Answers from the server (on the JavaFX thread) -----
+
     /**
-     * Shows the equipment list from the server.
-     * A live update brings all items, so the current filter is applied here too.
+     * Shows the equipment list from the server. The chosen item stays chosen, now with its new version.
+     * The list should already match the status chip (the server filters); filtering here again is a safety net.
      */
     public void displayEquipment(List<Equipment> equipmentList) {
-        // Keep the old selected version during the refresh.
-        refreshingTable = true;
+        EquipmentStatus filter = statusFilter();
+        List<Equipment> shown = equipmentList.stream()
+                .filter(e -> filter == null || e.getStatus() == filter)
+                .toList();
+        shownEquipment = shown;
+        equipmentTable.setEquipment(shown);
+        typeList.update(shown, filter);
+        showPageTitle();
 
-        try {
-            equipmentTable.getSelectionModel().clearSelection();
-            String selectedFilter = filterBox.getValue();
-
-            if ("All".equals(selectedFilter)) {
-                equipmentTable.getItems().setAll(equipmentList);
-            } else {
-                EquipmentStatus filterStatus = EquipmentStatus.valueOf(selectedFilter);
-                equipmentTable.getItems().clear();
-
-                // Add only equipment that matches the filter.
-                for (Equipment equipment : equipmentList) {
-                    if (equipment.getStatus() == filterStatus) {
-                        equipmentTable.getItems().add(equipment);
-                    }
-                }
-            }
-        } finally {
-            refreshingTable = false;
+        if (conflictItemId != 0) {
+            showConflictAlert(conflictDetails(equipmentList));
+            conflictItemId = 0;
         }
     }
 
-    /**
-     * Shows a success message and clears the fields.
-     */
     private void showUpdateSuccess() {
-        statusLabel.setTextFill(Color.GREEN);
-        statusLabel.setText("Equipment updated successfully");
-        clearSelectedEquipment();
+        details.setIdle();
+        details.showMessage(Tone.SUCCESS, "Saved", lastChange);
+    }
+
+    // Another client changed the item first. The controller already asked for the fresh list;
+    // when it arrives, displayEquipment tells what the item looks like now.
+    private void onConflict(String message) {
+        details.setIdle();
+        conflictItemId = selectedEquipment == null ? 0 : selectedEquipment.getResourceId();
+        conflictMessage = message;
+        if (conflictItemId == 0) {
+            showConflictAlert("Your change was not saved. " + message);
+        }
+    }
+
+    // FR-RES-07: which item, and what it is now. For example "Your change was not saved.
+    // Item 107 was just changed by another station. It is now Reserved at station 5."
+    private String conflictDetails(List<Equipment> freshList) {
+        String now = freshList.stream()
+                .filter(e -> e.getResourceId() == conflictItemId)
+                .findFirst()
+                .map(e -> " It is now" + statusAt(e.getStatus(), e.getCurrentStationId()))
+                .orElse(" It no longer matches the status filter.");
+        return "Your change was not saved. " + conflictMessage + now;
     }
 
     /**
-     * Shows a warning when another client changed the equipment first (Race Condition).
+     * Shows that another client changed the item first (Race Condition), inside the details panel,
+     * without a window that blocks the screen.
      */
     public void showConflictAlert(String message) {
-        showStatusMessage(message);
-
-        Alert alert = new Alert(Alert.AlertType.WARNING);
-        alert.setTitle("Conflict");
-        alert.setHeaderText("Equipment was modified by another client");
-        alert.setContentText(message);
-        alert.showAndWait();
-
-        clearSelectedEquipment();
+        details.showMessage(Tone.DANGER, "Changed by another client", message);
     }
 
-    /**
-     * Shows an error message.
-     */
+    // An error while a change was being saved is the answer to it (for example a change the rules
+    // do not allow): shown in the panel. Any other error (the list could not be read) is a real
+    // problem and gets a window.
     private void showError(String message) {
-        showStatusMessage(message);
-
+        if (details.isSaving()) {
+            details.setIdle();
+            details.showMessage(Tone.WARNING, "Not saved", message);
+            return;
+        }
         Alert alert = new Alert(Alert.AlertType.ERROR);
         alert.setTitle("Error");
         alert.setHeaderText("Operation failed");
@@ -401,22 +380,10 @@ public class ResourceManagementScreen {
         alert.showAndWait();
     }
 
-    /**
-     * Shows a red message under the title.
-     */
-    private void showStatusMessage(String message) {
-        statusLabel.setTextFill(Color.RED);
-        statusLabel.setText(message);
-    }
-
-    /**
-     * Forgets the selected equipment and clears the update fields.
-     */
-    private void clearSelectedEquipment() {
-        selectedEquipment = null;
-        selectedEquipmentLabel.setText("Selected equipment: None");
-        equipmentTable.getSelectionModel().clearSelection();
-        statusBox.setValue(null);
-        stationField.clear();
+    // Another client changed items: show when, and make their rows blink when the new list arrives.
+    private void showLiveUpdate(List<Integer> changedIds) {
+        liveLabel.setText("Live updates on · last change " + LocalTime.now().format(CLOCK)
+                + " (item " + String.join(", ", changedIds.stream().map(String::valueOf).toList()) + ")");
+        equipmentTable.flash(changedIds);
     }
 }
