@@ -12,6 +12,8 @@
     <modules>
         <module>ocsf</module>
         <module>common</module>
+        <!-- JavaFX parts shared by the client and server screens (package common.ui). -->
+        <module>common-ui</module>
         <module>server</module>
         <module>client</module>
     </modules>

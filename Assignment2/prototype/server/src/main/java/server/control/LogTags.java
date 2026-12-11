@@ -18,6 +18,9 @@ public final class LogTags {
     public static final String WON = "WON";
     public static final String BLOCKED = "BLOCKED";
     public static final String BROADCAST = "BROADCAST";
+    // A change the rules do not allow (for example reserving an item that is out of service).
+    // Not part of a race: nobody else changed the item.
+    public static final String REJECTED = "REJECTED";
 
     // Problems
     public static final String FAILED = "FAILED";

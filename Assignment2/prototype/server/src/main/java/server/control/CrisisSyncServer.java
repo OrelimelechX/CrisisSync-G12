@@ -147,6 +147,18 @@ public class CrisisSyncServer extends AbstractServer {
                 + " (" + client.getInfo(INFO_HOST) + ")";
     }
 
+    // The client's running number (1, 2, 3, ...), or 0 for the server itself (client is null).
+    int clientId(ConnectionToClient client) {
+        return client != null && client.getInfo(INFO_ID) instanceof Integer id ? id : 0;
+    }
+
+    // Tells the listener how one try to change an item ended. Without a listener it is already in the log.
+    void reportAttempt(LockAttempt attempt) {
+        if (events != null) {
+            events.lockAttemptFinished(attempt);
+        }
+    }
+
     // Adds the time and sends the line to the listener, or to the console when there is no listener.
     void log(String text) {
         String line = LocalTime.now().format(TIME) + " " + text;
