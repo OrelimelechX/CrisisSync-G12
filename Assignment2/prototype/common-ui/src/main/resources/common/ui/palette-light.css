@@ -1,0 +1,75 @@
+/*
+ * CrisisSync colors, light mode. The only place in the program where colors are written.
+ *
+ * Built by the golden ratio (phi = 1.618), from five colors:
+ *   dominant  #E3F4F2  61.8% of the area: the page
+ *   secondary #3F8F87  23.6%: the sidebar
+ *   accent    #A265A8  14.6%: chosen chips, selection, accent buttons
+ *   text      #022522
+ *   neutral   #F9FDFC  cards and tables
+ *
+ * This file only gives new values to AtlantaFX's color variables. Every Styles class and every Tone
+ * keeps working as before and simply gets these colors. The status colors (success, warning, danger)
+ * are left as they are, so green, yellow and red still mean what they meant.
+ */
+.root {
+    -color-fg-default: #022522;
+    -color-fg-muted: #4f6d6a;
+    -color-fg-subtle: #728c8a;
+
+    -color-bg-default: #f9fdfc;
+    -color-bg-overlay: #f9fdfc;
+    -color-bg-subtle: #e3f4f2;
+    -color-bg-inset: #e3f4f2;
+
+    -color-border-default: #c1dcd9;
+    -color-border-muted: #c1dcd9;
+    -color-border-subtle: #d8e9e7;
+    -color-shadow-default: #c1dcd9;
+
+    -color-neutral-emphasis-plus: #022522;
+    -color-neutral-emphasis: #205a54;
+    -color-neutral-muted: rgba(63, 143, 135, 0.16);
+    -color-neutral-subtle: rgba(63, 143, 135, 0.07);
+
+    /* The accent: orchid, 137.5 degrees (the golden angle) from the teal. */
+    -color-accent-0: #f8f4f9;
+    -color-accent-1: #ede2ee;
+    -color-accent-2: #e2cfe4;
+    -color-accent-3: #d1b2d4;
+    -color-accent-4: #b889bc;
+    -color-accent-5: #a265a8;
+    -color-accent-6: #8a5590;
+    -color-accent-7: #77467c;
+    -color-accent-8: #5e3762;
+    -color-accent-9: #2e1b30;
+    -color-accent-fg: #77467c;
+    -color-accent-emphasis: #a265a8;
+    -color-accent-muted: rgba(162, 101, 168, 0.3);
+    -color-accent-subtle: #f2e9f3;
+}
+
+/*
+ * The sidebar is the 23.6%: the teal, with white text. Its children read these values instead of the
+ * ones above, so labels, buttons, the separator and the type rows all match the teal.
+ */
+.sidebar {
+    -color-bg-default: #3f8f87;
+    /* Buttons take their background from bg-subtle and their hover from base-1: a darker teal, so the
+       white text stays readable. Solid colors, because a button draws its background over its border. */
+    -color-bg-subtle: #347c75;
+    -color-bg-inset: #347c75;
+    -color-base-1: #2d6f69;
+    -color-fg-default: #ffffff;
+    -color-fg-muted: #ecf7f5;
+    -color-fg-subtle: #d6ecea;
+    -color-border-default: #79b1ab;
+    -color-border-muted: #79b1ab;
+    -color-neutral-muted: rgba(255, 255, 255, 0.18);
+    -color-neutral-subtle: rgba(255, 255, 255, 0.1);
+    -color-accent-fg: #ffffff;
+    -color-accent-muted: rgba(255, 255, 255, 0.18);
+    -color-accent-subtle: rgba(255, 255, 255, 0.2);
+    /* "Connected": a white pill with green text, readable on the teal. */
+    -color-success-muted: #f9fdfc;
+}

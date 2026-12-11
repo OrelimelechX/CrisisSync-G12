@@ -1,0 +1,62 @@
+/*
+ * CrisisSync colors, dark mode: the same palette as palette-light.css, moved to dark by phi steps.
+ *   page     lightness 100 / phi^6 = 5.6%
+ *   cards    lightness 100 / phi^5 + 1 = 10%
+ *   text     lightness 100 - 100 / phi^6 = 94.4%
+ *   sidebar  the teal #3F8F87 with 1 / phi^2 = 38.2% of it kept, so it stays teal instead of black
+ * The status colors are left as in AtlantaFX's dark theme.
+ */
+.root {
+    -color-fg-default: #eef3f3;
+    -color-fg-muted: #8ea3a1;
+    -color-fg-subtle: #78908e;
+
+    -color-bg-default: #141f1e;
+    -color-bg-overlay: #141f1e;
+    -color-bg-subtle: #0b1111;
+    -color-bg-inset: #0b1111;
+
+    -color-border-default: #2d3c3a;
+    -color-border-muted: #2d3c3a;
+    -color-border-subtle: #273332;
+    -color-shadow-default: #000000;
+
+    -color-neutral-emphasis-plus: #eef3f3;
+    -color-neutral-emphasis: #78908e;
+    -color-neutral-muted: rgba(142, 163, 161, 0.2);
+    -color-neutral-subtle: rgba(142, 163, 161, 0.08);
+
+    -color-accent-0: #2e1b30;
+    -color-accent-1: #3d2340;
+    -color-accent-2: #5e3762;
+    -color-accent-3: #77467c;
+    -color-accent-4: #8a5590;
+    -color-accent-5: #a958b1;
+    -color-accent-6: #b889bc;
+    -color-accent-7: #c58fcb;
+    -color-accent-8: #d1b2d4;
+    -color-accent-9: #ede2ee;
+    -color-accent-fg: #c58fcb;
+    -color-accent-emphasis: #a958b1;
+    -color-accent-muted: rgba(169, 88, 177, 0.4);
+    -color-accent-subtle: rgba(169, 88, 177, 0.15);
+}
+
+.sidebar {
+    -color-bg-default: #183734;
+    /* Buttons take their background from bg-subtle and their hover from base-1: a lighter teal instead
+       of the page's near-black. Solid colors, because a button draws its background over its border. */
+    -color-bg-subtle: #2a4744;
+    -color-bg-inset: #2a4744;
+    -color-base-1: #335451;
+    -color-fg-default: #ffffff;
+    -color-fg-muted: #c9dedb;
+    -color-fg-subtle: #a9c6c2;
+    -color-border-default: #3c5755;
+    -color-border-muted: #3c5755;
+    -color-neutral-muted: rgba(255, 255, 255, 0.12);
+    -color-neutral-subtle: rgba(255, 255, 255, 0.06);
+    -color-accent-fg: #ffffff;
+    -color-accent-muted: rgba(255, 255, 255, 0.12);
+    -color-accent-subtle: rgba(255, 255, 255, 0.14);
+}

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>il.ac.braude.crisissync</groupId>
+        <artifactId>crisissync-prototype</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <!-- The UI kit both screens use (package common.ui). A separate module, so the module "common"
+         (entities and protocol) stays free of JavaFX. The client and the server depend on this module
+         and get AtlantaFX and Ikonli through it. -->
+    <artifactId>common-ui</artifactId>
+
+    <dependencies>
+        <!-- AtlantaFX: a ready-made modern theme (light and dark) and a few extra controls. -->
+        <!-- JavaFX itself comes with the JDK (Liberica Full), so the library's own JavaFX jars are left out. -->
+        <dependency>
+            <groupId>io.github.mkpaz</groupId>
+            <artifactId>atlantafx-base</artifactId>
+            <version>2.0.1</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.openjfx</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- Ikonli: icons for JavaFX (FontIcon), with the Feather icon set. -->
+        <dependency>
+            <groupId>org.kordamp.ikonli</groupId>
+            <artifactId>ikonli-javafx</artifactId>
+            <version>12.3.1</version>
+        </dependency>
+        <dependency>
+            <groupId>org.kordamp.ikonli</groupId>
+            <artifactId>ikonli-feather-pack</artifactId>
+            <version>12.3.1</version>
+        </dependency>
+    </dependencies>
+</project>
