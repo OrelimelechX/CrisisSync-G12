@@ -1,166 +1,269 @@
 package server.boundary;
 
+import atlantafx.base.controls.Card;
+import atlantafx.base.controls.Spacer;
+import atlantafx.base.theme.Styles;
 import common.protocol.MessageType;
 import common.protocol.Request;
 import common.protocol.Response;
+import common.ui.PowerButton;
+import common.ui.StatTile;
+import common.ui.ThemeSwitch;
+import common.ui.Tone;
+import common.ui.UiKit;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
-import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.ListChangeListener;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.control.*;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.Separator;
+import javafx.scene.control.Spinner;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import javafx.util.Duration;
+import org.kordamp.ikonli.feather.Feather;
+import org.kordamp.ikonli.javafx.FontIcon;
 import server.control.CrisisSyncServer;
+import server.control.LockAttempt;
 import server.control.ResourceController;
 import server.control.ServerEvents;
 
 import java.io.IOException;
-import java.util.function.Function;
-import java.util.function.Predicate;
-
-import static server.control.LogTags.BLOCKED;
-import static server.control.LogTags.CONNECTED;
-import static server.control.LogTags.DISCONNECTED;
-import static server.control.LogTags.ERROR;
-import static server.control.LogTags.FAILED;
-import static server.control.LogTags.HOLD;
-import static server.control.LogTags.LOCK;
-import static server.control.LogTags.WON;
+import java.io.UncheckedIOException;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.util.List;
 
 /**
- * The server's monitor window: starts and stops the server, shows the connected clients
- * (IP, host name, status) and a live log of every request, who won the lock and who was blocked.
+ * The server's monitor window ("control center"): starts and stops the server, shows the conflicts
+ * (who won an item, who was blocked and why), four number tiles, the connected clients and a live log.
+ * The window is built from parts: ConflictPanel, ClientTablePanel and LogPanel, plus the shared kit
+ * in common.ui (badges, tiles, the power button, the light / dark switch). This class puts them together
+ * and runs the buttons. Colors come only from the AtlantaFX theme, so the light / dark switch changes everything.
  */
 public class ServerMonitorScreen extends Application implements ServerEvents {
-    // Colors of the table and the log, in one place.
-    private static final String GREEN = "#0c8f7a";
-    private static final String RED = "#c92a2a";
-    private static final String ORANGE = "#d9480f";
-    private static final String BLUE = "#1b6ec2";
-    private static final String GRAY = "#868e96";
-
+    // The database is fixed in the URL, so the header can show its name.
+    private static final String DB_NAME = "crisissync_proto";
     // MySQL address. connectTimeout: a wrong host fails after 3 seconds instead of freezing the window.
-    private static final String DB_URL_FORMAT = "jdbc:mysql://%s:3306/crisissync_proto?connectTimeout=3000";
+    private static final String DB_URL_FORMAT = "jdbc:mysql://%s:3306/" + DB_NAME + "?connectTimeout=3000";
+    // The window title; setRunning() adds " - Running" or " - Stopped" after it.
+    private static final String TITLE = "CrisisSync Server Monitor";
+    // Lock hold when the window opens: long enough to see the race wait in the log.
+    private static final int DEFAULT_LOCK_HOLD_MILLIS = 2000;
+    // The step of the Lock hold spinner.
+    private static final int LOCK_HOLD_STEP_MILLIS = 500;
+    // Width of the right column (tiles and clients); the conflicts take the rest.
+    private static final double RIGHT_COLUMN_WIDTH = 480;
+    private static final double LOG_HEIGHT = 210;
 
-    // Fields named as in the class diagram.
+    // The three fields named as in the class diagram.
     private TextField portField;
-    private TableView<ClientRow> clientTable;
-    private ListView<String> logView;
+    private ClientTablePanel clientTable;
+    private LogPanel logView;
 
+    private ConflictPanel conflictPanel;
     private TextField hostField;
     private TextField userField;
     private PasswordField passwordField;
-    private TextField lockHoldField;
-    private Button startButton;
-    private Button stopButton;
+    private Spinner<Integer> lockHoldSpinner;
+    private PowerButton powerButton;
 
-    // Created when Start is pressed, null while the server is stopped.
+    // Header: "Running · 00:12:44" / "Stopped", and the address the clients type.
+    private Label stateBadge;
+    private Label addressLabel;
+    private Button copyButton;
+    // While stopped the settings are fields; while running they become two locked badges.
+    private HBox settingsFields;
+    private HBox settingsBadges;
+    private Label portBadge;
+    private Label databaseBadge;
+    // The numbers of the tiles.
+    private Label connectedValue;
+    private Label wonValue;
+    private Label blockedValue;
+
+    // Ticks once a second while the server runs, to show how long it has been running.
+    private final Timeline uptimeClock = new Timeline(new KeyFrame(Duration.seconds(1), e -> showUptime()));
+    private long startedAtMillis;
+    // Log lines and tries arrive on the clients' threads; these pass them to the screen in groups.
+    private final FxBatch<String> logLines = new FxBatch<>(lines -> logView.appendAll(lines));
+    private final FxBatch<LockAttempt> attempts = new FxBatch<>(list -> conflictPanel.addAll(list));
+    // Kept so setRunning() can change the window title.
+    private Stage stage;
+
+    // Created when the server starts, null while it is stopped.
     private CrisisSyncServer server;
     private ResourceController controller;
 
     @Override
     public void start(Stage stage) {
-        BorderPane root = new BorderPane();
-        root.setTop(buildTopBar());
-        root.setCenter(buildClientTable());
-        root.setRight(buildLogView());
-        root.setPadding(new Insets(10));
+        // The theme: gives every button, field, list and card its look. The window always opens light.
+        ThemeSwitch.apply(false);
 
-        stage.setScene(new Scene(root, 1100, 600));
-        stage.setTitle("CrisisSync Server Monitor");
+        this.stage = stage;
+        clientTable = new ClientTablePanel();
+        logView = new LogPanel();
+        conflictPanel = new ConflictPanel(clientTable::displayName);
+
+        // From top to bottom: the header, the conflicts with the tiles and the clients, and the log.
+        Node center = buildCenter();
+        BorderPane.setMargin(center, new Insets(UiKit.GAP, 0, UiKit.GAP, 0));
+        logView.setPrefHeight(LOG_HEIGHT);
+        logView.setMinHeight(LOG_HEIGHT);
+        BorderPane root = new BorderPane(center, buildHeader(), null, logView, null);
+        root.setPadding(new Insets(UiKit.PADDING));
+        root.getStyleClass().add(Styles.BG_SUBTLE);
+
+        // The tiles refresh on every change in the clients list or in the conflicts.
+        clientTable.getItems().addListener((ListChangeListener<ClientRow>) change -> updateTiles());
+        conflictPanel.setOnChange(this::updateTiles);
+        // Clear in the log also clears the conflicts and their counters.
+        logView.setOnClear(conflictPanel::clear);
+        updateTiles();
+
+        stage.setScene(new Scene(root, 1200, 780));
         // Closing the window also stops the server, otherwise its threads keep the program running.
         stage.setOnCloseRequest(e -> onStopServer());
+        // Fills the title and the "Stopped" badge before the window opens.
+        setRunning(false);
         stage.show();
     }
 
     // ----- Building the window -----
 
-    // The two rows at the top: connection fields, then lock hold and the buttons.
-    private VBox buildTopBar() {
+    // The top card: the power button, the name and state, the address, the settings, and the light / dark switch.
+    private Card buildHeader() {
+        powerButton = new PowerButton("Start server", "Stop server");
+        // One button: it starts a stopped server and stops a running one.
+        powerButton.setOnAction(e -> {
+            if (server == null) {
+                onStartServer();
+            } else {
+                onStopServer();
+            }
+        });
+
+        stateBadge = UiKit.badge("Stopped", Tone.NEUTRAL, Feather.PAUSE_CIRCLE);
+        HBox nameRow = new HBox(UiKit.GAP, UiKit.appTitle("CrisisSync server", Feather.SERVER), stateBadge);
+        nameRow.setAlignment(Pos.CENTER_LEFT);
+
+        addressLabel = new Label();
+        addressLabel.setFont(MonitorStyles.monoBold(16));
+        copyButton = UiKit.iconButton(Feather.COPY, "Copy the address");
+        copyButton.setOnAction(e -> copyAddress());
+        Label connectTo = UiKit.caption("Clients connect to", Feather.WIFI);
+        HBox addressRow = new HBox(UiKit.SMALL_GAP, connectTo, addressLabel, copyButton);
+        addressRow.setAlignment(Pos.CENTER_LEFT);
+
+        HBox header = new HBox(UiKit.PADDING, powerButton, new VBox(2, nameRow, addressRow), new Spacer(),
+                buildSettings(), new Separator(Orientation.VERTICAL), ThemeSwitch.create());
+        header.setAlignment(Pos.CENTER_LEFT);
+        Card card = new Card();
+        card.setBody(header);
+        return card;
+    }
+
+    // Port and MySQL settings. While stopped: fields to fill. While running: two locked badges.
+    private StackPane buildSettings() {
         portField = new TextField("5555");
         hostField = new TextField("localhost");
         userField = new TextField("root");
         passwordField = new PasswordField();
-        lockHoldField = new TextField("0");
-        startButton = new Button("Start Server");
-        stopButton = new Button("Stop Server");
-        stopButton.setDisable(true);
         portField.setPrefColumnCount(5);
-        lockHoldField.setPrefColumnCount(5);
+        hostField.setPrefColumnCount(9);
+        userField.setPrefColumnCount(6);
+        passwordField.setPrefColumnCount(8);
 
-        // What happens when each button is pressed.
-        startButton.setOnAction(e -> onStartServer());
-        stopButton.setOnAction(e -> onStopServer());
-        // Every change in the field reaches the controller at once, also while the server runs.
-        lockHoldField.textProperty().addListener((obs, oldText, newText) -> applyLockHold());
+        settingsFields = new HBox(UiKit.GAP,
+                UiKit.field("Port", Feather.HASH, portField),
+                UiKit.field("MySQL host", Feather.DATABASE, hostField),
+                UiKit.field("User", Feather.USER, userField),
+                UiKit.field("Password", Feather.KEY, passwordField));
+        settingsFields.setAlignment(Pos.CENTER_LEFT);
 
-        HBox connectionRow = new HBox(8,
-                new Label("Port"), portField,
-                new Label("MySQL host"), hostField,
-                new Label("User"), userField,
-                new Label("Password"), passwordField);
-        HBox controlRow = new HBox(8,
-                new Label("Lock hold (ms)"), lockHoldField,
-                startButton, stopButton);
-        connectionRow.setAlignment(Pos.CENTER_LEFT);
-        controlRow.setAlignment(Pos.CENTER_LEFT);
+        portBadge = UiKit.badge("", Tone.NEUTRAL, Feather.HASH);
+        databaseBadge = UiKit.badge("", Tone.NEUTRAL, Feather.DATABASE);
+        settingsBadges = new HBox(UiKit.SMALL_GAP, portBadge, databaseBadge);
+        settingsBadges.setAlignment(Pos.CENTER_LEFT);
 
-        VBox top = new VBox(8, connectionRow, controlRow);
-        top.setPadding(new Insets(0, 0, 10, 0));
-        return top;
+        // Only the visible one takes room.
+        settingsFields.managedProperty().bind(settingsFields.visibleProperty());
+        settingsBadges.managedProperty().bind(settingsBadges.visibleProperty());
+        StackPane settings = new StackPane(settingsFields, settingsBadges);
+        settings.setAlignment(Pos.CENTER_RIGHT);
+        return settings;
     }
 
-    // The clients table: one row per client, the status in green or red.
-    private TableView<ClientRow> buildClientTable() {
-        clientTable = new TableView<>();
-        TableColumn<ClientRow, String> idColumn = new TableColumn<>("ID");
-        TableColumn<ClientRow, String> ipColumn = new TableColumn<>("IP");
-        TableColumn<ClientRow, String> hostColumn = new TableColumn<>("Host Name");
-        TableColumn<ClientRow, String> statusColumn = new TableColumn<>("Status");
+    // The middle: the conflicts on the left; the tiles and the clients on the right.
+    private HBox buildCenter() {
+        Card clientsCard = UiKit.card(UiKit.title("Clients", Feather.USERS), clientTable);
+        VBox right = new VBox(UiKit.GAP, buildTiles(), clientsCard);
+        VBox.setVgrow(clientsCard, Priority.ALWAYS);
+        right.setPrefWidth(RIGHT_COLUMN_WIDTH);
+        right.setMinWidth(RIGHT_COLUMN_WIDTH);
 
-        // Where each column takes its text from: a field of the row's ClientRow.
-        idColumn.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().id())));
-        ipColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().ip()));
-        hostColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().hostName()));
-        statusColumn.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().status()));
-        idColumn.setMaxWidth(60);
-
-        // Status text in green or red, so a disconnect is seen at once.
-        statusColumn.setCellFactory(column -> new TableCell<>() {
-            @Override
-            protected void updateItem(String status, boolean empty) {
-                super.updateItem(status, empty);
-                showColored(this, status, empty, ServerMonitorScreen::statusStyle);
-            }
-        });
-
-        clientTable.getColumns().addAll(idColumn, ipColumn, hostColumn, statusColumn);
-        clientTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        return clientTable;
+        HBox center = new HBox(UiKit.GAP, conflictPanel, right);
+        HBox.setHgrow(conflictPanel, Priority.ALWAYS);
+        return center;
     }
 
-    // The concurrency and audit log: one line per event, colored by its first word.
-    private ListView<String> buildLogView() {
-        logView = new ListView<>();
-        logView.setPrefWidth(520);
-        logView.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 12px;");
-        logView.setCellFactory(list -> new ListCell<>() {
-            @Override
-            protected void updateItem(String line, boolean empty) {
-                super.updateItem(line, empty);
-                showColored(this, line, empty, ServerMonitorScreen::logStyle);
-            }
-        });
-        return logView;
+    // Four tiles in two rows: connected, won, blocked, and Lock hold (which is also its control).
+    private GridPane buildTiles() {
+        connectedValue = StatTile.valueLabel();
+        wonValue = StatTile.valueLabel();
+        blockedValue = StatTile.valueLabel();
+
+        // 0, 500, ..., 4000: a wrong value cannot be chosen. Works also while the server runs.
+        lockHoldSpinner = new Spinner<>(0, ResourceController.MAX_LOCK_HOLD_MILLIS,
+                DEFAULT_LOCK_HOLD_MILLIS, LOCK_HOLD_STEP_MILLIS);
+        lockHoldSpinner.setPrefWidth(110);
+        lockHoldSpinner.setTooltip(new Tooltip("How long the winner keeps the lock before saving (demo)"));
+        lockHoldSpinner.valueProperty().addListener((obs, oldValue, newValue) -> applyLockHold());
+
+        GridPane tiles = new GridPane(UiKit.GAP, UiKit.GAP);
+        tiles.add(tile(new StatTile(Feather.USERS, Tone.ACCENT, "Connected", connectedValue)), 0, 0);
+        tiles.add(tile(new StatTile(Feather.AWARD, Tone.SUCCESS, "Won", wonValue)), 1, 0);
+        tiles.add(tile(new StatTile(Feather.SLASH, Tone.DANGER, "Blocked", blockedValue)), 0, 1);
+        tiles.add(tile(new StatTile(Feather.LOCK, Tone.WARNING, "Lock hold (ms)", lockHoldSpinner)), 1, 1);
+        // Two columns of the same width.
+        for (int i = 0; i < 2; i++) {
+            ColumnConstraints column = new ColumnConstraints();
+            column.setPercentWidth(50);
+            tiles.getColumnConstraints().add(column);
+        }
+        return tiles;
+    }
+
+    // A tile fills its cell of the grid.
+    private static StatTile tile(StatTile tile) {
+        tile.setMaxWidth(Double.MAX_VALUE);
+        return tile;
     }
 
     // ----- Buttons -----
 
-    // Start Server: reads the fields, checks MySQL, then starts listening.
+    // Start: reads the fields, checks MySQL, then starts listening.
     public void onStartServer() {
         Integer port = parseIntOrNull(portField);
         if (port == null) {
@@ -173,7 +276,7 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
         server.setEvents(this);
         controller = new ResourceController(server, dbUrl, userField.getText().trim(), passwordField.getText());
         server.setController(controller);
-        // A new controller on every Start: give it the value that is already in the field.
+        // A new controller on every start: give it the value already chosen in the tile.
         applyLockHold();
 
         // Before listening: make sure MySQL answers, so clients never meet a server without a database.
@@ -192,7 +295,7 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
         setRunning(true);
     }
 
-    // Stop Server: disconnects every client and stops listening.
+    // Stop: disconnects every client and stops listening.
     public void onStopServer() {
         if (server == null) {
             return;
@@ -203,6 +306,7 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
             appendLog("Error while stopping: " + e.getMessage());
         }
         server = null;
+        controller = null;
         setRunning(false);
     }
 
@@ -213,11 +317,24 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
         showError(message);
     }
 
-    // ----- ServerEvents: called by the server, usually on a client's thread -----
+    // Puts "192.168.1.23:5555" on the clipboard; the icon shows a check for a second.
+    private void copyAddress() {
+        ClipboardContent content = new ClipboardContent();
+        content.putString(localIpAddress() + ":" + portField.getText().trim());
+        Clipboard.getSystemClipboard().setContent(content);
+
+        FontIcon icon = (FontIcon) copyButton.getGraphic();
+        icon.setIconCode(Feather.CHECK);
+        PauseTransition back = new PauseTransition(Duration.seconds(1));
+        back.setOnFinished(e -> icon.setIconCode(Feather.COPY));
+        back.play();
+    }
+
+    // ----- ServerEvents: called by the server on a client's thread -----
 
     @Override
     public void log(String line) {
-        Platform.runLater(() -> appendLog(line));
+        logLines.post(line);
     }
 
     @Override
@@ -230,62 +347,73 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
         Platform.runLater(() -> showClientDisconnected(clientId));
     }
 
-    // ----- Screen updates: run only on the JavaFX thread -----
+    @Override
+    public void lockAttemptFinished(LockAttempt attempt) {
+        attempts.post(attempt);
+    }
 
-    // Adds one line at the bottom of the log and scrolls to it.
+    // ----- Screen updates, named as in the class diagram. Only on the JavaFX thread -----
+
     public void appendLog(String line) {
-        logView.getItems().add(line);
-        logView.scrollTo(logView.getItems().size() - 1);
+        logView.appendAll(List.of(line));
     }
 
-    // A client connected. If the same computer has a DISCONNECTED row, reuse it; otherwise add a row.
     public void showClientConnected(int clientId, String ip, String hostName) {
-        ClientRow row = new ClientRow(clientId, ip, hostName, ClientRow.CONNECTED);
-        int index = indexOfRow(old -> old.ip().equals(ip) && old.status().equals(ClientRow.DISCONNECTED));
-        if (index >= 0) {
-            clientTable.getItems().set(index, row);
-        } else {
-            clientTable.getItems().add(row);
-        }
+        clientTable.showConnected(clientId, ip, hostName);
     }
 
-    // A client left: its row stays, in red.
     public void showClientDisconnected(int clientId) {
-        int index = indexOfRow(row -> row.id() == clientId);
-        if (index >= 0) {
-            ClientRow row = clientTable.getItems().get(index);
-            clientTable.getItems().set(index, row.withStatus(ClientRow.DISCONNECTED));
-        }
+        clientTable.showDisconnected(clientId);
     }
 
-    // The position of the first row that matches, or -1 when there is none.
-    private int indexOfRow(Predicate<ClientRow> matches) {
-        var rows = clientTable.getItems();
-        for (int i = 0; i < rows.size(); i++) {
-            if (matches.test(rows.get(i))) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    // While the server runs: Start and the fields are locked, Stop is available. And the other way round.
+    // While the server runs: the settings are locked badges, the power button stops, the address is shown.
+    // While stopped: the other way round.
     private void setRunning(boolean running) {
-        startButton.setDisable(running);
-        stopButton.setDisable(!running);
-        portField.setDisable(running);
-        hostField.setDisable(running);
-        userField.setDisable(running);
-        passwordField.setDisable(running);
+        powerButton.setOn(running);
+        settingsFields.setVisible(!running);
+        settingsBadges.setVisible(running);
+        String host = hostField.getText().trim();
+        portBadge.setText("port " + portField.getText().trim());
+        databaseBadge.setText(DB_NAME + " @ " + host);
+        databaseBadge.setTooltip(new Tooltip("MySQL user: " + userField.getText().trim()));
+
+        addressLabel.setText(running ? localIpAddress() + " : " + portField.getText().trim() : "not running");
+        copyButton.setDisable(!running);
+        clientTable.setRunning(running);
+
+        ((FontIcon) stateBadge.getGraphic()).setIconCode(running ? Feather.RADIO : Feather.PAUSE_CIRCLE);
+        (running ? Tone.SUCCESS : Tone.NEUTRAL).paint(stateBadge);
+        if (running) {
+            startedAtMillis = System.currentTimeMillis();
+            uptimeClock.setCycleCount(Animation.INDEFINITE);
+            uptimeClock.play();
+            showUptime();
+        } else {
+            uptimeClock.stop();
+            stateBadge.setText("Stopped");
+        }
+        // The title shows the state also when the window is minimized.
+        stage.setTitle(TITLE + (running ? " - Running" : " - Stopped"));
     }
 
-    // Passes the "Lock hold (ms)" field to the controller. Text that is not a number counts as 0.
+    // "Running · 00:12:44": how long since the server started.
+    private void showUptime() {
+        long seconds = (System.currentTimeMillis() - startedAtMillis) / 1000;
+        stateBadge.setText(String.format("Running · %02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60));
+    }
+
+    // Connected clients, and the race results since the last Clear.
+    private void updateTiles() {
+        connectedValue.setText(clientTable.connectedCount() + " of " + clientTable.getItems().size());
+        wonValue.setText(String.valueOf(conflictPanel.wonCount()));
+        blockedValue.setText(String.valueOf(conflictPanel.blockedCount()));
+    }
+
+    // Passes the chosen Lock hold to the controller.
     private void applyLockHold() {
-        if (controller == null) {
-            return;
+        if (controller != null) {
+            controller.setLockHoldMillis(lockHoldSpinner.getValue());
         }
-        Integer millis = parseIntOrNull(lockHoldField);
-        controller.setLockHoldMillis(millis == null ? 0 : millis);
     }
 
     // ----- Small helpers -----
@@ -299,53 +427,16 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
         }
     }
 
-    // Shared by the table cells and the log cells: show the text in the style chosen for it.
-    private static void showColored(Cell<String> cell, String text, boolean empty, Function<String, String> styleOf) {
-        if (empty || text == null) {
-            cell.setText(null);
-            cell.setStyle("");
-            return;
+    // This computer's address on the network, the one the clients type.
+    // Connecting a UDP socket sends nothing: it only asks Windows which network card leads out,
+    // so we get the Wi-Fi or Ethernet address and not a virtual adapter.
+    private static String localIpAddress() {
+        try (DatagramSocket socket = new DatagramSocket()) {
+            socket.connect(InetAddress.getByName("8.8.8.8"), 53);
+            return socket.getLocalAddress().getHostAddress();
+        } catch (IOException | UncheckedIOException e) {
+            return "unknown (run ipconfig)";
         }
-        cell.setText(text);
-        cell.setStyle(styleOf.apply(text));
-    }
-
-    // Green for CONNECTED, red for DISCONNECTED.
-    private static String statusStyle(String status) {
-        return textStyle(ClientRow.CONNECTED.equals(status) ? GREEN : RED, true);
-    }
-
-    // The color of one log line, by its first word: green for the winner, red for the blocked.
-    private static String logStyle(String line) {
-        if (hasTag(line, WON)) {
-            return textStyle(GREEN, true);
-        }
-        if (hasTag(line, BLOCKED)) {
-            return textStyle(RED, true);
-        }
-        if (line.contains(FAILED) || hasTag(line, ERROR)) {
-            return textStyle(RED, false);
-        }
-        if (hasTag(line, LOCK) || hasTag(line, HOLD)) {
-            return textStyle(ORANGE, false);
-        }
-        if (hasTag(line, DISCONNECTED)) {
-            return textStyle(GRAY, false);
-        }
-        if (hasTag(line, CONNECTED)) {
-            return textStyle(BLUE, false);
-        }
-        return "";
-    }
-
-    // True when the word appears as a separate word, so CONNECTED is not found inside DISCONNECTED.
-    private static boolean hasTag(String line, String tag) {
-        return line.contains(" " + tag + " ");
-    }
-
-    // JavaFX CSS for a text color, bold or not.
-    private static String textStyle(String color, boolean bold) {
-        return "-fx-text-fill: " + color + ";" + (bold ? " -fx-font-weight: bold;" : "");
     }
 
     private void showError(String message) {

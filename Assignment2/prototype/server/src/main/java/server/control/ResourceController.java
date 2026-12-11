@@ -20,6 +20,7 @@ import static server.control.LogTags.FAILED;
 import static server.control.LogTags.HOLD;
 import static server.control.LogTags.LOCK;
 import static server.control.LogTags.READ;
+import static server.control.LogTags.REJECTED;
 import static server.control.LogTags.REQUEST;
 import static server.control.LogTags.WON;
 
@@ -48,7 +49,7 @@ public class ResourceController extends ServerController {
         this.dbPassword = dbPassword;
     }
 
-    // Called by the "Lock hold (ms)" field in the server screen. Keeps the value between 0 and 4000.
+    // Called by the "Lock hold" tile in the server screen. Keeps the value between 0 and 4000.
     public void setLockHoldMillis(int millis) {
         this.lockHoldMillis = Math.max(0, Math.min(millis, MAX_LOCK_HOLD_MILLIS));
     }
@@ -107,11 +108,15 @@ public class ResourceController extends ServerController {
         server.log(REQUEST + " " + who + ": " + change + " (saw version " + clientVersion + ")");
 
         TransactionManager tx = newTransaction();
+        // When this client started to wait for the row lock. Shown in the conflict cards of the server screen.
+        long lockStart = System.nanoTime();
         try {
             // 2. Start the transaction and lock the row. Other clients wait on this line.
             tx.begin();
             ResourceDAO dao = tx.getResourceDAO();
+            lockStart = System.nanoTime();
             List<Resource> locked = dao.lockResources(List.of(equipmentId));
+            long waitedMillis = millisSince(lockStart);
             if (locked.isEmpty()) {
                 tx.rollback();
                 return Response.error(request, "Item " + equipmentId + " does not exist");
@@ -119,16 +124,21 @@ public class ResourceController extends ServerController {
             Equipment current = (Equipment) locked.get(0);
             server.log(LOCK + " " + who + ": acquired the lock on item " + equipmentId);
 
-            // 3. Someone else changed the item after this client read it.
+            // 3. Someone else changed the item after this client read it: this client lost the race.
             if (current.getVersion() != clientVersion) {
+                reportAttempt(client, equipmentId, clientVersion, AttemptResult.BLOCKED_VERSION,
+                        waitedMillis, "now v" + current.getVersion());
                 return blocked(tx, request, who + ": " + change + " - item is at version "
                         + current.getVersion() + ", client saw " + clientVersion, changedByOther(equipmentId));
             }
 
-            // 4. Only an Available item can be reserved.
-            if (newStatus == EquipmentStatus.Reserved && !current.isAvailable()) {
-                return blocked(tx, request, who + ": " + change + " - item is " + current.getStatus(),
-                        "Item " + equipmentId + " is " + current.getStatus() + " and cannot be reserved.");
+            // 4. The rules. The version is the one the client saw, so nobody raced it:
+            //    a forbidden change is rejected, it is not a lost race.
+            String rejection = rejectionReason(current, newStatus);
+            if (rejection != null) {
+                server.log(REJECTED + " " + who + ": " + change + " - " + rejection);
+                tx.rollback();
+                return Response.error(request, rejection);
             }
 
             // Demo only: the winner keeps the lock a little longer before saving.
@@ -136,12 +146,16 @@ public class ResourceController extends ServerController {
 
             // 5. Save. The version condition inside the UPDATE is a second guard.
             if (!dao.updateStatus(current.withStatus(newStatus, stationId))) {
+                reportAttempt(client, equipmentId, clientVersion, AttemptResult.BLOCKED_VERSION,
+                        waitedMillis, "row changed");
                 return blocked(tx, request, who + ": " + change + " - the UPDATE matched no row",
                         changedByOther(equipmentId));
             }
             server.log(WON + " " + who + ": " + change + " - UPDATE done, version "
                     + clientVersion + " -> " + (clientVersion + 1) + ", committing");
             tx.commit();
+            reportAttempt(client, equipmentId, clientVersion, AttemptResult.WON,
+                    waitedMillis, "v" + clientVersion + " → v" + (clientVersion + 1));
 
             // 6. Only after the commit: tell every client to refresh.
             broadcastChange(new UpdateMessage(List.of(equipmentId), LocalDateTime.now()));
@@ -149,7 +163,10 @@ public class ResourceController extends ServerController {
 
         } catch (SQLException e) {
             if (e.getErrorCode() == LOCK_WAIT_TIMEOUT) {
+                long waitedMillis = millisSince(lockStart);
                 server.log(BLOCKED + " " + who + ": " + change + " - waited too long for the lock");
+                reportAttempt(client, equipmentId, clientVersion, AttemptResult.BLOCKED_TIMEOUT,
+                        waitedMillis, String.format("waited %.1f s for the lock", waitedMillis / 1000.0));
                 return Response.conflict(request, "Item " + equipmentId + " is busy. Try again.");
             }
             server.log("UPDATE " + FAILED + " " + who + ": " + e.getMessage());
@@ -161,6 +178,24 @@ public class ResourceController extends ServerController {
         }
     }
 
+    // Why the rules forbid this change, or null when it is allowed.
+    // The text goes to the user as is, so it names the item and its status (FR-RES-07).
+    private static String rejectionReason(Equipment current, EquipmentStatus newStatus) {
+        String item = "Item " + current.getResourceId();
+        if (newStatus == EquipmentStatus.Reserved && current.getStatus() == EquipmentStatus.Reserved) {
+            return item + " is already reserved.";
+        }
+        // Only an Available item can be reserved.
+        if (newStatus == EquipmentStatus.Reserved && !current.isAvailable()) {
+            return item + " is " + current.getStatus().displayName().toLowerCase() + " and cannot be reserved.";
+        }
+        // UC-10 2a: a fault in a reserved item is reported from its task, not by marking it here.
+        if (newStatus == EquipmentStatus.OutOfService && current.getStatus() == EquipmentStatus.Reserved) {
+            return item + " is reserved for a task. Report the fault from the task.";
+        }
+        return null;
+    }
+
     // One client lost the race. The log line is written while the lock is still held,
     // so the log shows the clients in the order MySQL served them. Then the lock is released.
     private Response blocked(TransactionManager tx, Request request, String details, String message)
@@ -170,9 +205,20 @@ public class ResourceController extends ServerController {
         return Response.conflict(request, message);
     }
 
+    // Tells the server screen how this client's try ended, for its conflict cards.
+    private void reportAttempt(ConnectionToClient client, int equipmentId, int sawVersion,
+                               AttemptResult result, long waitedMillis, String detail) {
+        server.reportAttempt(new LockAttempt(server.clientId(client), equipmentId, sawVersion, result,
+                waitedMillis, System.currentTimeMillis(), detail));
+    }
+
     // The message a client gets when another station changed the item first.
     private static String changedByOther(int equipmentId) {
         return "Item " + equipmentId + " was just changed by another station.";
+    }
+
+    private static long millisSince(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000;
     }
 
     // A new TransactionManager for every request: each client thread gets its own connection.
