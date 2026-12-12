@@ -8,14 +8,16 @@ import java.util.Objects;
 
 /**
  * The CrisisSync colors: teal and orchid, built by the golden ratio (see palette-light.css).
- * The colors themselves are only in the two stylesheets, palette-light.css and palette-dark.css.
- * This class puts the right one on every window of the program, including windows opened later,
- * so a screen never has to remember to add it.
+ * The colors themselves are only in the two stylesheets, palette-light.css and palette-dark.css;
+ * kit.css holds the few rules that are not colors (for example how fast a tooltip opens).
+ * This class puts kit.css and the right palette on every window of the program, including windows
+ * opened later, so a screen never has to remember to add them.
  */
 public final class Palette {
     /** The style class of a sidebar: inside it the colors are the teal ones, with white text. */
     public static final String SIDEBAR = "sidebar";
 
+    private static final String KIT = stylesheet("kit.css");
     private static final String LIGHT = stylesheet("palette-light.css");
     private static final String DARK = stylesheet("palette-dark.css");
 
@@ -47,13 +49,13 @@ public final class Palette {
         window.sceneProperty().addListener((obs, oldScene, newScene) -> paint(newScene));
     }
 
-    // The old colors are removed first, so a scene never holds both.
+    // The old sheets are removed first, so a scene never holds both palettes or kit.css twice.
     private static void paint(Scene scene) {
         if (scene == null) {
             return;
         }
-        scene.getStylesheets().removeAll(LIGHT, DARK);
-        scene.getStylesheets().add(dark ? DARK : LIGHT);
+        scene.getStylesheets().removeAll(KIT, LIGHT, DARK);
+        scene.getStylesheets().addAll(KIT, dark ? DARK : LIGHT);
     }
 
     private static String stylesheet(String name) {

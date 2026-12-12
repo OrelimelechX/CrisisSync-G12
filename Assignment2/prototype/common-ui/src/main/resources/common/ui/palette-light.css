@@ -60,6 +60,8 @@
     -color-bg-subtle: #347c75;
     -color-bg-inset: #347c75;
     -color-base-1: #2d6f69;
+    /* Menus opened from the sidebar (a field's right-click menu) take its white text: a dark teal under it. */
+    -color-bg-overlay: #2d6f69;
     -color-fg-default: #ffffff;
     -color-fg-muted: #ecf7f5;
     -color-fg-subtle: #d6ecea;
@@ -72,4 +74,10 @@
     -color-accent-subtle: rgba(255, 255, 255, 0.2);
     /* "Connected": a white pill with green text, readable on the teal. */
     -color-success-muted: #f9fdfc;
+}
+
+/* Every tooltip, on the page and in the sidebar, looks the same: white text on dark teal (contrast 5.9). */
+.tooltip {
+    -fx-background-color: #79b1ab, #2d6f69;
+    -fx-text-fill: #ffffff;
 }

@@ -1,5 +1,6 @@
 package common.ui;
 
+import atlantafx.base.controls.Spacer;
 import atlantafx.base.controls.ToggleSwitch;
 import atlantafx.base.theme.PrimerDark;
 import atlantafx.base.theme.PrimerLight;
@@ -44,5 +45,12 @@ public final class ThemeSwitch {
                 UiKit.mutedIcon(Feather.SUN, ICON_SIZE), toggle, UiKit.mutedIcon(Feather.MOON, ICON_SIZE));
         box.setAlignment(Pos.CENTER);
         return box;
+    }
+
+    // The switch with a "Theme" caption on its left, one row wide, for the bottom of a sidebar.
+    public static HBox createRow() {
+        HBox row = new HBox(UiKit.caption("Theme"), new Spacer(), create());
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 }

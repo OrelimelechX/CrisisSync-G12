@@ -1,12 +1,12 @@
 package server.boundary;
 
 import atlantafx.base.controls.Card;
-import atlantafx.base.controls.Spacer;
 import atlantafx.base.theme.Styles;
 import common.protocol.MessageType;
 import common.protocol.Request;
 import common.protocol.Response;
 import common.ui.PowerButton;
+import common.ui.Sidebar;
 import common.ui.StatTile;
 import common.ui.ThemeSwitch;
 import common.ui.Tone;
@@ -21,14 +21,13 @@ import javafx.collections.ListChangeListener;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
-import javafx.scene.control.Separator;
 import javafx.scene.control.Spinner;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.Clipboard;
@@ -59,7 +58,7 @@ import java.util.List;
  * The server's monitor window ("control center"): starts and stops the server, shows the conflicts
  * (who won an item, who was blocked and why), four number tiles, the connected clients and a live log.
  * The window is built from parts: ConflictPanel, ClientTablePanel and LogPanel, plus the shared kit
- * in common.ui (badges, tiles, the power button, the light / dark switch). This class puts them together
+ * in common.ui (the sidebar, badges, tiles, the power button, the light / dark switch). This class puts them together
  * and runs the buttons. Colors come only from the AtlantaFX theme, so the light / dark switch changes everything.
  */
 public class ServerMonitorScreen extends Application implements ServerEvents {
@@ -74,8 +73,12 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
     // The step of the Lock hold spinner.
     private static final int LOCK_HOLD_STEP_MILLIS = 500;
     // Width of the right column (tiles and clients); the conflicts take the rest.
-    private static final double RIGHT_COLUMN_WIDTH = 480;
-    private static final double LOG_HEIGHT = 210;
+    private static final double RIGHT_COLUMN_WIDTH = 420;
+    // Where the bar between the middle and the log starts: the log gets the lower 30% of the page.
+    private static final double LOG_DIVIDER_START = 0.7;
+    // The bar cannot squeeze the log below its title and two lines, or the middle below its tiles and a few clients.
+    private static final double LOG_MIN_HEIGHT = 120;
+    private static final double CENTER_MIN_HEIGHT = 320;
 
     // The three fields named as in the class diagram.
     private TextField portField;
@@ -89,13 +92,13 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
     private Spinner<Integer> lockHoldSpinner;
     private PowerButton powerButton;
 
-    // Header: "Running · 00:12:44" / "Stopped", and the address the clients type.
+    // Sidebar: "Running · 00:12:44" / "Stopped", and the address the clients type.
     private Label stateBadge;
     private Label addressLabel;
     private Button copyButton;
     // While stopped the settings are fields; while running they become two locked badges.
-    private HBox settingsFields;
-    private HBox settingsBadges;
+    private VBox settingsFields;
+    private VBox settingsBadges;
     private Label portBadge;
     private Label databaseBadge;
     // The numbers of the tiles.
@@ -126,13 +129,10 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
         logView = new LogPanel();
         conflictPanel = new ConflictPanel(clientTable::displayName);
 
-        // From top to bottom: the header, the conflicts with the tiles and the clients, and the log.
-        Node center = buildCenter();
-        BorderPane.setMargin(center, new Insets(UiKit.GAP, 0, UiKit.GAP, 0));
-        logView.setPrefHeight(LOG_HEIGHT);
-        logView.setMinHeight(LOG_HEIGHT);
-        BorderPane root = new BorderPane(center, buildHeader(), null, logView, null);
-        root.setPadding(new Insets(UiKit.PADDING));
+        // The sidebar on the left; the page on the right: the conflicts, the tiles and the clients above the log.
+        SplitPane page = buildPage();
+        BorderPane.setMargin(page, new Insets(UiKit.PAGE_PADDING));
+        BorderPane root = new BorderPane(page, null, null, null, buildSidebar().withEdge());
         root.getStyleClass().add(Styles.BG_SUBTLE);
 
         // The tiles refresh on every change in the clients list or in the conflicts.
@@ -142,7 +142,7 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
         logView.setOnClear(conflictPanel::clear);
         updateTiles();
 
-        stage.setScene(new Scene(root, 1200, 780));
+        stage.setScene(new Scene(root, 1280, 800));
         // Closing the window also stops the server, otherwise its threads keep the program running.
         stage.setOnCloseRequest(e -> onStopServer());
         // Fills the title and the "Stopped" badge before the window opens.
@@ -152,8 +152,11 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
 
     // ----- Building the window -----
 
-    // The top card: the power button, the name and state, the address, the settings, and the light / dark switch.
-    private Card buildHeader() {
+    /**
+     * The sidebar, from top to bottom: the program's name, the state, the address the clients type,
+     * the settings, the big power button in the free room under them, and the light / dark switch.
+     */
+    private Sidebar buildSidebar() {
         powerButton = new PowerButton("Start server", "Stop server");
         // One button: it starts a stopped server and stops a running one.
         powerButton.setOnAction(e -> {
@@ -163,56 +166,66 @@ public class ServerMonitorScreen extends Application implements ServerEvents {
                 onStopServer();
             }
         });
-
         stateBadge = UiKit.badge("Stopped", Tone.NEUTRAL, Feather.PAUSE_CIRCLE);
-        HBox nameRow = new HBox(UiKit.GAP, UiKit.appTitle("CrisisSync server", Feather.SERVER), stateBadge);
-        nameRow.setAlignment(Pos.CENTER_LEFT);
 
         addressLabel = new Label();
         addressLabel.setFont(MonitorStyles.monoBold(16));
         copyButton = UiKit.iconButton(Feather.COPY, "Copy the address");
         copyButton.setOnAction(e -> copyAddress());
-        Label connectTo = UiKit.caption("Clients connect to", Feather.WIFI);
-        HBox addressRow = new HBox(UiKit.SMALL_GAP, connectTo, addressLabel, copyButton);
+        HBox addressRow = new HBox(UiKit.SMALL_GAP, addressLabel, copyButton);
         addressRow.setAlignment(Pos.CENTER_LEFT);
+        VBox address = new VBox(UiKit.SMALL_GAP, UiKit.caption("Clients connect to", Feather.WIFI), addressRow);
 
-        HBox header = new HBox(UiKit.PADDING, powerButton, new VBox(2, nameRow, addressRow), new Spacer(),
-                buildSettings(), new Separator(Orientation.VERTICAL), ThemeSwitch.create());
-        header.setAlignment(Pos.CENTER_LEFT);
-        Card card = new Card();
-        card.setBody(header);
-        return card;
+        Sidebar sidebar = new Sidebar(Feather.SERVER, "Server");
+        sidebar.setSections(stateBadge, address, buildSettings());
+        // Under the settings, where the hand goes after filling them in.
+        sidebar.setMiddle(powerButton);
+        sidebar.setFooter(ThemeSwitch.createRow());
+        return sidebar;
     }
 
-    // Port and MySQL settings. While stopped: fields to fill. While running: two locked badges.
-    private StackPane buildSettings() {
+    // Port and MySQL settings, one under the other. While stopped: fields to fill. While running: locked badges.
+    private VBox buildSettings() {
         portField = new TextField("5555");
         hostField = new TextField("localhost");
         userField = new TextField("root");
         passwordField = new PasswordField();
-        portField.setPrefColumnCount(5);
-        hostField.setPrefColumnCount(9);
-        userField.setPrefColumnCount(6);
-        passwordField.setPrefColumnCount(8);
-
-        settingsFields = new HBox(UiKit.GAP,
+        settingsFields = new VBox(UiKit.GAP,
                 UiKit.field("Port", Feather.HASH, portField),
                 UiKit.field("MySQL host", Feather.DATABASE, hostField),
                 UiKit.field("User", Feather.USER, userField),
                 UiKit.field("Password", Feather.KEY, passwordField));
-        settingsFields.setAlignment(Pos.CENTER_LEFT);
 
         portBadge = UiKit.badge("", Tone.NEUTRAL, Feather.HASH);
         databaseBadge = UiKit.badge("", Tone.NEUTRAL, Feather.DATABASE);
-        settingsBadges = new HBox(UiKit.SMALL_GAP, portBadge, databaseBadge);
-        settingsBadges.setAlignment(Pos.CENTER_LEFT);
+        settingsBadges = new VBox(UiKit.SMALL_GAP, portBadge, databaseBadge);
 
-        // Only the visible one takes room.
-        settingsFields.managedProperty().bind(settingsFields.visibleProperty());
-        settingsBadges.managedProperty().bind(settingsBadges.visibleProperty());
-        StackPane settings = new StackPane(settingsFields, settingsBadges);
-        settings.setAlignment(Pos.CENTER_RIGHT);
-        return settings;
+        // One on top of the other, and both keep their room: the power button under them
+        // does not jump when the server starts and the fields turn into badges.
+        StackPane fieldsOrBadges = new StackPane(settingsFields, settingsBadges);
+        fieldsOrBadges.setAlignment(Pos.TOP_LEFT);
+        return new VBox(UiKit.SMALL_GAP, UiKit.caption("Settings"), fieldsOrBadges);
+    }
+
+    /**
+     * The page: the conflicts, the tiles and the clients above, the log below.
+     * The bar between them is dragged to show more or fewer log lines.
+     */
+    private SplitPane buildPage() {
+        HBox center = buildCenter();
+        center.setMinHeight(CENTER_MIN_HEIGHT);
+        logView.setMinHeight(LOG_MIN_HEIGHT);
+        // Half a gap on each side of the bar, so it does not touch the cards.
+        center.setPadding(new Insets(0, 0, UiKit.GAP / 2, 0));
+        StackPane log = new StackPane(logView);
+        log.setPadding(new Insets(UiKit.GAP / 2, 0, 0, 0));
+
+        SplitPane page = new SplitPane(center, log);
+        page.setOrientation(Orientation.VERTICAL);
+        page.setDividerPositions(LOG_DIVIDER_START);
+        // A taller window gives the new room to the middle; the log keeps the height it was dragged to.
+        SplitPane.setResizableWithParent(log, false);
+        return page;
     }
 
     // The middle: the conflicts on the left; the tiles and the clients on the right.
