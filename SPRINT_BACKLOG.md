@@ -160,14 +160,14 @@ runs in IntelliJ. This file was written in the planning meeting on 30.11.
 | OCSF server and race condition handling (PR #4) | PB-09 | Eyal | 8 | Done |
 | Client controllers, tested against the server (PR #5) | PB-11 | Or | 6 | Done |
 | Server monitor screen (PR #6) | PB-10 | Eyal | 6 | Done |
-| First version of this file | PB-18 | Or | 2 | In progress |
-| Environment and database (carried over) | PB-05 | Liron | 1 | To do |
-| Client JavaFX screens: login, equipment table, update, filter, conflict alert | PB-12 | Liron | 8 | To do |
-| SQL script in the repository | PB-13 | Liron | 1 | To do |
+| First version of this file (PR #7) | PB-18 | Or | 2 | Done |
+| Environment and database (carried over) | PB-05 | Liron | 1 | Done |
+| Client JavaFX screens: login, equipment table, update, filter, conflict alert | PB-12 | Liron | 8 | Carried over |
+| SQL script in the repository (PR #8) | PB-13 | Liron | 1 | Done |
 | Server JAR | PB-14 | Eyal | 2 | Carried over |
-| Update the UML model to match the code | PB-16 | Or | 4 | To do |
-| `ARCHITECTURE.md`: design pattern and race condition sections | PB-17 | Or | 3 | To do |
-| Review every pull request of the sprint | - | Everyone | 2 | To do |
+| Update the UML model to match the code | PB-16 | Or | 4 | Carried over |
+| `ARCHITECTURE.md`: design pattern and race condition sections | PB-17 | Or | 3 | Carried over |
+| Review every pull request of the sprint | - | Everyone | 2 | Done |
 
 **Note (30.11):** the plan is above our capacity because of the first three tasks (20 hours of
 estimates). We wrote those estimates before Sprint 1, when we did not yet know how much the model
@@ -176,23 +176,49 @@ finished and tested together on the first day of the sprint, in one long joint s
 the sprint is 27 team hours, which fits our capacity. As agreed, Or (Liron's backup) covers the
 coordination until Liron is available again.
 
-### Sprint 3 - 7.12 to 13.12 (planned)
+**Review (7.12):** Liron was back in the middle of the sprint, set up the environment and added the
+SQL script, which Eyal reviewed. The client screens were almost finished and moved to Sprint 3 (they
+were merged on its second day). Four tasks were carried over on purpose, not for lack of time:
+- **UML model and `ARCHITECTURE.md`:** we decided to update the model once, after the client screens
+  are final, instead of twice.
+- **Server JAR:** we moved it next to the client JAR, so both are built and checked together.
 
-**Goal:** the prototype runs from the JAR files on separate computers and passes the four test
-scenarios of the assignment. Documentation is complete.
+Every pull request of the sprint was reviewed and approved by another team member before the merge.
 
-**Planned:** 31 team hours, with the server JAR carried over from Sprint 2. **Capacity:** about 24-30.
+### Sprint 3 - 7.12 to 13.12
+
+**Goal:** a finished prototype: client screens, a review of the whole prototype and the
+improvements it found, both JAR files, and the full rehearsal.
+
+**Planned:** 62 team hours (26 from the original plan, 17 carried over from Sprint 2, 19 added during
+the sprint). **Capacity:** about 36, as a submission-preparation week.
 
 | Task | Item | Owner | Estimate | Status |
 |------|------|-------|----------|--------|
-| Server JAR (carried over), PR #14 | PB-14 | Eyal | 2 | Done |
-| Client JAR, and a check that it contains no MySQL driver, PR #16 | PB-19 | Liron | 2 | Done |
+| Client JavaFX screens (carried over, PR #9) | PB-12 | Liron | 8 | Done |
+| Full reset in the SQL script, after review (PR #10) | PB-13 | Liron | 1 | Done |
+| Keep the status filter on refresh, report the changed items (O-1, O-2, PR #11) | PB-11 | Or | 2 | Done |
+| Shared UI kit module `common-ui` for both screens (K-1, PR #12) | PB-10, PB-12 | Eyal | 5 | Done |
+| Server rules: a forbidden change is rejected, not a lost race; UC-10 2a; status names; monitor redesign (S-1 to S-4, PR #12) | PB-09, PB-10 | Eyal | 6 | Done |
+| Review of PR #12 (after the merge) | - | Or | 1 | Done |
+| Client screens on the shared UI kit, highlight of changed rows (L-1 to L-13, PR #13) | PB-12 | Liron | 4 | Done |
+| Server JAR (carried over, PR #14) | PB-14 | Eyal | 2 | Done |
+| Update the UML model to match the code (carried over, PR #19) | PB-16 | Or | 4 | Done |
+| `ARCHITECTURE.md`: design pattern and race condition sections (carried over) | PB-17 | Or | 3 | To do |
+| Client JAR, and a check that it contains no MySQL driver (PR #16) | PB-19 | Liron | 2 | Done |
 | Test checklist for the four scenarios (connect/disconnect, READ, WRITE, race condition) | PB-15 | Liron | 2 | To do |
 | Full rehearsal on separate computers, led by the checklist | PB-15 | Everyone | 4 | To do |
 | Network and firewall setup on the server computer | PB-15 | Eyal | 1 | To do |
 | Fixes found in the rehearsal | - | Everyone | 3 | In progress |
-| `ARCHITECTURE.md`: final version with all diagram images | PB-17 | Or | 2 | To do |
-| Update `README.md` | - | Eyal | 1 | To do |
+
+**Note (11.12):** once the whole prototype ran for the first time (8.12), we reviewed it together and
+found improvements worth doing before the rehearsal: the client lost its status filter after every
+refresh, a change the rules forbid looked like a lost race, and the two screens looked different.
+The Product Owner approved adding them (14 hours, all done by 11.12), and on the same day the client
+screens moved to the shared UI kit (PR #13). Because of these and of the work carried over from
+Sprint 2, the plan is far above our capacity. 27 hours are already done. What is not finished by
+13.12 moves to Sprint 4 at the sprint review. The final version of `ARCHITECTURE.md` and the
+README already moved to Sprint 4, so they are written after the rehearsal.
 
 **Note (12.12):** both JARs are built from `main` with `mvn package`. The shade setup is written once
 in the root `pom.xml`, so the server and the client only set the JAR name and the main class. The
@@ -207,10 +233,12 @@ rehearsal on separate computers is still ahead.
 
 **Goal:** submit on time and defend the prototype.
 
-**Planned:** 17 team hours. **Capacity:** about 20 for four days of a submission week.
+**Planned:** 20 team hours. **Capacity:** about 20 for four days of a submission week.
 
 | Task | Item | Owner | Estimate | Status |
 |------|------|-------|----------|--------|
+| `ARCHITECTURE.md`: final version with all diagram images (moved from Sprint 3) | PB-17 | Or | 2 | To do |
+| Update `README.md` (moved from Sprint 3) | - | Eyal | 1 | To do |
 | Final update of this file | PB-18 | Liron | 2 | To do |
 | Last check before the defense: reset the database, run both JARs | PB-15 | Liron | 1 | To do |
 | Add the ID numbers to the copy of this file in the ZIP (not to GitHub) | PB-18 | Or | 1 | To do |
