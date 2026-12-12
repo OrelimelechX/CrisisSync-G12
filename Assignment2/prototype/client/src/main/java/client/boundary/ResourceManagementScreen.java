@@ -238,14 +238,35 @@ public class ResourceManagementScreen {
     }
 
     /**
-     * A quick action: sends the new status, with the item's current station and the version the user sees.
+     * A quick action: sends the new status and the version the user sees.
+     * When a station is typed in stationField, the item also moves there (for example: reserve for station 2).
+     * When the field is empty, the item keeps its current station.
      * Returns true when the request was sent (the panel then waits for the answer).
      */
     public boolean onUpdateStatus(EquipmentStatus newStatus) {
         if (selectedEquipment == null) {
             return false;
         }
-        return sendChange(newStatus, selectedEquipment.getCurrentStationId());
+        int stationId = selectedEquipment.getCurrentStationId();
+        // A locked field (a reserved item) does not count, even if a number is still written in it.
+        String typed = stationField.isDisabled() ? "" : stationField.getText().trim();
+        if (!typed.isEmpty()) {
+            stationId = parseStation(typed);
+            if (stationId <= 0) {
+                details.showMessage(Tone.WARNING, "Check the station", "The station must be a whole number above 0.");
+                return false;
+            }
+        }
+        return sendChange(newStatus, stationId);
+    }
+
+    // The typed station as a number, or 0 when it is not a whole number.
+    private static int parseStation(String text) {
+        try {
+            return Integer.parseInt(text.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /**
@@ -257,12 +278,7 @@ public class ResourceManagementScreen {
             return false;
         }
         // A station is any whole number above 0 (there is no stations table), as the server checks.
-        int stationId;
-        try {
-            stationId = Integer.parseInt(stationField.getText().trim());
-        } catch (NumberFormatException e) {
-            stationId = 0;
-        }
+        int stationId = parseStation(stationField.getText());
         if (stationId <= 0) {
             details.showMessage(Tone.WARNING, "Check the station", "The station must be a whole number above 0.");
             return false;
@@ -331,6 +347,8 @@ public class ResourceManagementScreen {
 
     private void showUpdateSuccess() {
         details.setIdle();
+        // The typed station belonged to this change. A later action must not move the item there again.
+        stationField.clear();
         details.showMessage(Tone.SUCCESS, "Saved", lastChange);
     }
 
@@ -338,6 +356,8 @@ public class ResourceManagementScreen {
     // when it arrives, displayEquipment tells what the item looks like now.
     private void onConflict(String message) {
         details.setIdle();
+        // The typed station belonged to the change that was not saved.
+        stationField.clear();
         conflictItemId = selectedEquipment == null ? 0 : selectedEquipment.getResourceId();
         conflictMessage = message;
         if (conflictItemId == 0) {

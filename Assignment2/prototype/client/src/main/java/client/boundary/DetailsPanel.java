@@ -50,7 +50,7 @@ final class DetailsPanel extends Card {
     private final Button mainButton = new Button("", UiKit.buttonIcon(Feather.CHECK));
     private final Button secondButton = new Button("", UiKit.buttonIcon(Feather.CHECK));
     private final Label lockedHint = UiKit.hint("");
-    // Moving to another station.
+    // A new station: used by Move, and also by a quick action when it is filled (for example: reserve for station 2).
     private final CustomTextField stationField = UiKit.textField("Station number", Feather.MAP_PIN);
     private final Button transferButton = new Button("Move", UiKit.buttonIcon(Feather.ARROW_RIGHT));
     private final Label transferHint = UiKit.hint("");
@@ -104,7 +104,7 @@ final class DetailsPanel extends Card {
 
         content = new VBox(UiKit.GAP, header, facts, new Separator(),
                 UiKit.caption("Quick actions"), actions, lockedHint,
-                UiKit.caption("Move to another station"), transferRow, transferHint);
+                UiKit.caption("Station (for Move or a quick action)"), transferRow, transferHint);
 
         // The message stays visible also when no item is chosen (for example after a conflict
         // the item may leave the filtered list). Only one of emptyState / content takes room.
