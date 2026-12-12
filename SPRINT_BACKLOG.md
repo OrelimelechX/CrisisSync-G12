@@ -164,7 +164,7 @@ runs in IntelliJ. This file was written in the planning meeting on 30.11.
 | Environment and database (carried over) | PB-05 | Liron | 1 | To do |
 | Client JavaFX screens: login, equipment table, update, filter, conflict alert | PB-12 | Liron | 8 | To do |
 | SQL script in the repository | PB-13 | Liron | 1 | To do |
-| Server JAR | PB-14 | Eyal | 2 | To do |
+| Server JAR | PB-14 | Eyal | 2 | Carried over |
 | Update the UML model to match the code | PB-16 | Or | 4 | To do |
 | `ARCHITECTURE.md`: design pattern and race condition sections | PB-17 | Or | 3 | To do |
 | Review every pull request of the sprint | - | Everyone | 2 | To do |
@@ -181,17 +181,27 @@ coordination until Liron is available again.
 **Goal:** the prototype runs from the JAR files on separate computers and passes the four test
 scenarios of the assignment. Documentation is complete.
 
-**Planned:** 29 team hours. **Capacity:** about 24-30.
+**Planned:** 31 team hours, with the server JAR carried over from Sprint 2. **Capacity:** about 24-30.
 
 | Task | Item | Owner | Estimate | Status |
 |------|------|-------|----------|--------|
-| Client JAR, and a check that it contains no MySQL driver | PB-19 | Liron | 2 | To do |
+| Server JAR (carried over), PR #14 | PB-14 | Eyal | 2 | Done |
+| Client JAR, and a check that it contains no MySQL driver, PR #16 | PB-19 | Liron | 2 | Done |
 | Test checklist for the four scenarios (connect/disconnect, READ, WRITE, race condition) | PB-15 | Liron | 2 | To do |
 | Full rehearsal on separate computers, led by the checklist | PB-15 | Everyone | 4 | To do |
 | Network and firewall setup on the server computer | PB-15 | Eyal | 1 | To do |
-| Fixes found in the rehearsal | - | Everyone | 3 | To do |
+| Fixes found in the rehearsal | - | Everyone | 3 | In progress |
 | `ARCHITECTURE.md`: final version with all diagram images | PB-17 | Or | 2 | To do |
 | Update `README.md` | - | Eyal | 1 | To do |
+
+**Note (12.12):** both JARs are built from `main` with `mvn package`. The shade setup is written once
+in the root `pom.xml`, so the server and the client only set the JAR name and the main class. The
+client JAR holds no MySQL classes. A first run from the JARs on one computer (the server and two
+clients) passed: connect, live update, the race condition with a 2-second lock hold, and the locked
+button with its explanation. This first run already brought two fixes: the MySQL driver moved to
+26.10.0 because IntelliJ reported security issues in 9.5.0 (PR #15), and the server monitor got a
+sidebar like the client, a log whose height can be dragged, and readable tooltips (PR #17). The
+rehearsal on separate computers is still ahead.
 
 ### Sprint 4 - 14.12 to 17.12 (planned, short final sprint)
 
