@@ -204,12 +204,13 @@ the sprint). **Capacity:** about 36, as a submission-preparation week.
 | Client screens on the shared UI kit, highlight of changed rows (L-1 to L-13, PR #13) | PB-12 | Liron | 4 | Done |
 | Server JAR (carried over, PR #14) | PB-14 | Eyal | 2 | Done |
 | Update the UML model to match the code (carried over, PR #19) | PB-16 | Or | 4 | Done |
-| `ARCHITECTURE.md`: design pattern and race condition sections (carried over) | PB-17 | Or | 3 | To do |
+| `ARCHITECTURE.md`: design pattern and race condition sections (carried over, PR #21) | PB-17 | Or | 3 | Done |
 | Client JAR, and a check that it contains no MySQL driver (PR #16) | PB-19 | Liron | 2 | Done |
-| Test checklist for the four scenarios (connect/disconnect, READ, WRITE, race condition) | PB-15 | Liron | 2 | To do |
+| Test checklist for the four scenarios (connect/disconnect, READ, WRITE, race condition) | PB-15 | Or | 2 | Done |
 | Full rehearsal on separate computers, led by the checklist | PB-15 | Everyone | 4 | To do |
 | Network and firewall setup on the server computer | PB-15 | Eyal | 1 | To do |
 | Fixes found in the rehearsal | - | Everyone | 3 | In progress |
+| Fix: a quick action can take a new station, as the race scenario needs (PR #22) | PB-12 | Or | 1 | Done |
 
 **Note (11.12):** once the whole prototype ran for the first time (8.12), we reviewed it together and
 found improvements worth doing before the rehearsal: the client lost its status filter after every
@@ -229,6 +230,15 @@ button with its explanation. This first run already brought two fixes: the MySQL
 sidebar like the client, a log whose height can be dragged, and readable tooltips (PR #17). The
 rehearsal on separate computers is still ahead.
 
+**Note (12.12, evening):** the UML model now matches the code (PR #19), and `ARCHITECTURE.md` is
+finished with all the diagram images (PR #21), so its Sprint 4 task is already done. Or wrote the
+test checklist, because Liron was busy with the client JAR. A full run of the four scenarios from the
+JARs, with the server, MySQL and three clients on one computer, found one bug: a quick action ignored
+the station typed in the field, so in the race scenario the clients could not reserve item 101 for
+different stations. The fix (PR #22, reviewed by Liron) lets a quick action take a new station, and
+clears the field after a conflict. After the fix, all four scenarios passed. The rehearsal on separate
+computers is planned for 14.12 at the college, with all three of us on one network.
+
 ### Sprint 4 - 14.12 to 17.12 (planned, short final sprint)
 
 **Goal:** submit on time and defend the prototype.
@@ -237,7 +247,7 @@ rehearsal on separate computers is still ahead.
 
 | Task | Item | Owner | Estimate | Status |
 |------|------|-------|----------|--------|
-| `ARCHITECTURE.md`: final version with all diagram images (moved from Sprint 3) | PB-17 | Or | 2 | To do |
+| `ARCHITECTURE.md`: final version with all diagram images (moved from Sprint 3, done early in PR #21) | PB-17 | Or | 2 | Done |
 | Update `README.md` (moved from Sprint 3) | - | Eyal | 1 | To do |
 | Final update of this file | PB-18 | Liron | 2 | To do |
 | Last check before the defense: reset the database, run both JARs | PB-15 | Liron | 1 | To do |
