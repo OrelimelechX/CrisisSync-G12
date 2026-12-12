@@ -11,6 +11,12 @@
 
     <artifactId>client</artifactId>
 
+    <!-- The runnable JAR (PB-19). How it is built: the root pom.xml. -->
+    <properties>
+        <app.jar-name>G12_Prototype_Client</app.jar-name>
+        <app.main-class>client.boundary.CrisisSyncClientApp</app.main-class>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>il.ac.braude.crisissync</groupId>
@@ -29,4 +35,13 @@
             <version>${project.version}</version>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 </project>
