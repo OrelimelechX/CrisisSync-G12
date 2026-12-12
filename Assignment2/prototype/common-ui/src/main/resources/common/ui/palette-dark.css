@@ -49,6 +49,8 @@
     -color-bg-subtle: #2a4744;
     -color-bg-inset: #2a4744;
     -color-base-1: #335451;
+    /* Menus opened from the sidebar (a field's right-click menu) take its white text: the sidebar's lighter teal. */
+    -color-bg-overlay: #2a4744;
     -color-fg-default: #ffffff;
     -color-fg-muted: #c9dedb;
     -color-fg-subtle: #a9c6c2;
@@ -59,4 +61,10 @@
     -color-accent-fg: #ffffff;
     -color-accent-muted: rgba(255, 255, 255, 0.12);
     -color-accent-subtle: rgba(255, 255, 255, 0.14);
+}
+
+/* Every tooltip, on the page and in the sidebar, looks the same: white text on the sidebar's lighter teal. */
+.tooltip {
+    -fx-background-color: #3c5755, #2a4744;
+    -fx-text-fill: #ffffff;
 }

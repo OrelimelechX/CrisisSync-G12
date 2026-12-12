@@ -1,0 +1,9 @@
+/*
+ * Rules of the CrisisSync kit that are not colors, the same in light and dark mode.
+ * Palette puts this file on every window, next to the palette of the look in use.
+ */
+
+/* Every tooltip opens after 0.3 s instead of JavaFX's usual 1 s: many buttons show only an icon. */
+.tooltip {
+    -fx-show-delay: 300ms;
+}

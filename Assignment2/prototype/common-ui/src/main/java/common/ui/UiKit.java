@@ -32,6 +32,8 @@ public final class UiKit {
     public static final double SMALL_GAP = 6;
     // Space between a card's frame and what is inside it.
     public static final double PADDING = 12;
+    // Space around a page, and between the parts of a sidebar.
+    public static final double PAGE_PADDING = 16;
     // Round corners of badges, tiles and icon squares.
     public static final double CORNER_RADIUS = 8;
 
