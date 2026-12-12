@@ -11,6 +11,12 @@
 
     <artifactId>server</artifactId>
 
+    <!-- The runnable JAR (PB-14). How it is built: the root pom.xml. -->
+    <properties>
+        <app.jar-name>G12_Prototype_Server</app.jar-name>
+        <app.main-class>server.boundary.ServerMonitorScreen</app.main-class>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>il.ac.braude.crisissync</groupId>
@@ -35,4 +41,13 @@
             <version>9.5.0</version>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 </project>
