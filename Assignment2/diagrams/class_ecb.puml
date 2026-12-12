@@ -50,17 +50,20 @@ package client.boundary {
   class CrisisSyncClientApp <<boundary>> {
     - primaryStage : Stage
     + start(stage : Stage) : void
-    + showScreen(fxmlName : String) : void
+    + showLoginScreen() : void
     + stop() : void
+    + showEquipmentScreen() : void
   }
   class LoginScreen <<boundary>> {
     - hostField : TextField
     - portField : TextField
     - usernameField : TextField
     - passwordField : PasswordField
+    - connectButton : Button
     + onConnect() : void
     + onLogin() : void
     + showError(message : String) : void
+    + createScene() : Scene
   }
   class EventStatusScreen <<boundary>> {
     - eventList : ListView
@@ -94,14 +97,29 @@ package client.boundary {
     + displayAssignedTasks(tasks : List<Task>) : void
   }
   class ResourceManagementScreen <<boundary>> {
-    - equipmentTable : TableView
-    - statusBox : ComboBox
+    - equipmentTable : EquipmentTable
+    - typeList : TypeList
     - stationField : TextField
-    + onUpdateStatus() : void
-    + onTransferEquipment() : void
+    - details : DetailsPanel
+    + onUpdateStatus(newStatus : EquipmentStatus) : boolean
+    + onTransferEquipment() : boolean
     + onUpdateCrewAvailability() : void
     + displayEquipment(items : List<Equipment>) : void
     + showConflictAlert(message : String) : void
+    + createScene() : Scene
+  }
+  class EquipmentTable <<boundary>> {
+    - typeFilter : EquipmentType
+    ~ flash(equipmentIds : List<Integer>) : void
+  }
+  class TypeList <<boundary>> {
+    - chosenType : EquipmentType
+    ~ update(equipment : List<Equipment>, statusFilter : EquipmentStatus) : void
+  }
+  class DetailsPanel <<boundary>> {
+    - equipment : Equipment
+    ~ show(equipment : Equipment) : void
+    ~ showMessage(tone : Tone, title : String, text : String) : void
   }
   class ReportScreen <<boundary>> {
     - reportList : ListView
@@ -124,10 +142,12 @@ package client.control {
   class CrisisSyncClient <<control>> {
     - userId : int
     - role : UserRole
+    - onConnectionLost : Runnable
     + sendRequest(request : Request) : void
     + registerController(controller : ClientController) : void
     # handleMessageFromServer(msg : Object) : void
     # connectionClosed() : void
+    # connectionException(exception : Exception) : void
   }
   abstract class ClientController <<control>> {
     + {abstract} handleResponse(response : Response) : void
@@ -170,12 +190,19 @@ package client.control {
     + handleResponse(response : Response) : void
   }
   class ResourceClientController <<control>> {
+    - onEquipmentList : Consumer<List<Equipment>>
+    - onUpdateSuccess : Runnable
+    - onConflict : Consumer<String>
+    - onError : Consumer<String>
+    - onLiveUpdate : Consumer<List<Integer>>
+    - lastFilter : EquipmentStatus
     + requestEquipmentList() : void
-    + updateEquipmentStatus(equipmentId : int, status : EquipmentStatus) : void
+    + updateEquipmentStatus(equipmentId : int, status : EquipmentStatus, stationId : int, version : int) : void
     + transferEquipment(equipmentId : int, stationId : int) : void
     + updateCrewAvailability(crewMemberId : int, status : CrewStatus) : void
     + handleResponse(response : Response) : void
     + handleUpdate(update : UpdateMessage) : void
+    + requestEquipmentList(status : EquipmentStatus) : void
   }
   class ReportClientController <<control>> {
     + requestReportList() : void
@@ -192,8 +219,8 @@ package client.control {
 }
 package common.protocol {
   abstract class Message <<entity>> {
-    # type : MessageType
-    # createdAt : LocalDateTime
+    - type : MessageType
+    - createdAt : LocalDateTime
   }
   class Request <<entity>> {
     - requestId : long
@@ -205,6 +232,10 @@ package common.protocol {
     - success : boolean
     - errorMessage : String
     - payload : Object
+    - conflict : boolean
+    + {static} ok(request : Request, payload : Object) : Response
+    + {static} error(request : Request, errorMessage : String) : Response
+    + {static} conflict(request : Request, errorMessage : String) : Response
   }
   class UpdateMessage <<entity>> {
     - eventId : int
@@ -288,9 +319,11 @@ package common.entity {
     - equipmentType : EquipmentType
     - status : EquipmentStatus
     - engineHours : int
+    - currentStationId : int
     + isAvailable() : boolean
     + matches(requirement : ResourceRequirement) : boolean
     + isOutOfService() : boolean
+    + withStatus(newStatus : EquipmentStatus, newStationId : int) : Equipment
   }
   class EmergencyEvent <<entity>> {
     - eventId : int
@@ -433,14 +466,31 @@ package common.entity {
 package server.boundary {
   class ServerMonitorScreen <<boundary>> {
     - portField : TextField
-    - clientTable : TableView
-    - logView : ListView
+    - clientTable : ClientTablePanel
+    - logView : LogPanel
+    - conflictPanel : ConflictPanel
+    - hostField : TextField
+    - userField : TextField
+    - passwordField : PasswordField
+    - lockHoldSpinner : Spinner<Integer>
     + start(stage : Stage) : void
     + onStartServer() : void
     + onStopServer() : void
-    + showClientConnected(ip : String, hostName : String) : void
-    + showClientDisconnected(ip : String) : void
+    + showClientConnected(clientId : int, ip : String, hostName : String) : void
+    + showClientDisconnected(clientId : int) : void
     + appendLog(line : String) : void
+  }
+  class ClientTablePanel <<boundary>> {
+    + showConnected(clientId : int, ip : String, hostName : String) : void
+    + showDisconnected(clientId : int) : void
+  }
+  class ConflictPanel <<boundary>> {
+    - wonCount : int
+    - blockedCount : int
+    + addAll(attempts : List<LockAttempt>) : void
+  }
+  class LogPanel <<boundary>> {
+    + appendAll(newLines : List<String>) : void
   }
 }
 package server.control {
@@ -450,6 +500,21 @@ package server.control {
     # clientDisconnected(client : ConnectionToClient) : void
     # serverStarted() : void
     + broadcastUpdate(update : UpdateMessage) : void
+    # clientException(client : ConnectionToClient, exception : Throwable) : void
+  }
+  class LockAttempt <<entity>> {
+    - clientId : int
+    - equipmentId : int
+    - sawVersion : int
+    - result : AttemptResult
+    - waitedMillis : long
+    - finishedAtMillis : long
+    - detail : String
+  }
+  enum AttemptResult {
+    WON
+    BLOCKED_VERSION
+    BLOCKED_TIMEOUT
   }
   abstract class ServerController <<control>> {
     + {abstract} handleRequest(request : Request, client : ConnectionToClient) : Response
@@ -506,9 +571,10 @@ package server.control {
     - promoteDependentTasks(task : Task) : List<Task>
   }
   class ResourceController <<control>> {
+    - lockHoldMillis : int
     + handleRequest(request : Request, client : ConnectionToClient) : Response
-    + getEquipmentList(user : User) : Response
-    + updateEquipmentStatus(equipmentId : int, status : EquipmentStatus, user : User) : Response
+    + getEquipmentList(request : Request, client : ConnectionToClient) : Response
+    + updateEquipmentStatus(request : Request, client : ConnectionToClient) : Response
     + transferEquipment(equipmentId : int, stationId : int, user : User) : Response
     + updateCrewAvailability(crewMemberId : int, status : CrewStatus, user : User) : Response
     + reportShiftStart(available : boolean, user : User) : Response
@@ -572,8 +638,9 @@ package server.dao {
   class TransactionManager <<control>> {
     - dbUrl : String
     - dbUser : String
-    - lockTimeoutSeconds : int
+    - {static} LOCK_TIMEOUT_SECONDS : int
     - connection : Connection
+    - dbPassword : String
     + begin() : void
     + commit() : void
     + rollback() : void
@@ -584,7 +651,7 @@ package server.dao {
     + getReportDAO() : ReportDAO
   }
   abstract class BaseDAO <<control>> {
-    # connection : Connection
+    - connection : Connection
     # prepare(sql : String) : PreparedStatement
   }
   class UserDAO <<control>> {
@@ -613,6 +680,7 @@ package server.dao {
     + endAssignment(assignmentId : int, endTime : LocalDateTime) : void
     + findCurrentAssignments(taskId : int) : List<Assignment>
     + findAssignmentsInMonth(month : YearMonth) : List<Assignment>
+    + findEquipment(status : EquipmentStatus) : List<Equipment>
   }
   class AuditLogDAO <<control>> {
     + insert(entry : AuditLogEntry) : void
@@ -674,6 +742,7 @@ CrisisSyncClient "1" -- "1..*" ClientController
 AbstractServer "1" *-- "0..*" ConnectionToClient
 CrisisSyncServer "1" -- "1..*" ServerController
 ServerMonitorScreen "1" -- "1" CrisisSyncServer
+ResourceController "1" -- "0..*" LockAttempt
 CrisisSyncServer "1" -- "1" ReportScheduler
 ServerController "1..*" -- "1" TransactionManager
 ReportScheduler "1" -- "1" TransactionManager
@@ -713,5 +782,5 @@ note "Design Pattern: Strategy (GoF)\nContext: ReservationController. Strategy: 
 note_strategy .. AllocationStrategy
 note "One SQL transaction per reservation or completion (FR-RES-02, FR-RES-09).\nLock order: event, then task, then resources in ascending ID order\n(SELECT ... FOR UPDATE). Lock timeout 5 s, then rollback (NFR-REL-02).\nOnly the server accesses MySQL, through the DAO classes (JDBC)." as note_tx
 note_tx .. TransactionManager
-note "CrisisSync - ECB Class Diagram (Group G12)\nBlue = <<boundary>>: JavaFX screens and\n   the clearing-system adapter.\nYellow = <<control>>: client and server\n   controllers, OCSF, DAO / JDBC.\nGreen = <<entity>>: business data and\n   protocol messages.\nGray = framework classes (OCSF, JavaFX).\nWhite = enumerations.\nOnly generalization has an arrow head." as note_legend
+note "CrisisSync - ECB Class Diagram (Group G12)\nBlue = <<boundary>>: JavaFX screens and\n   the clearing-system adapter.\nYellow = <<control>>: client and server\n   controllers, OCSF, DAO / JDBC.\nGreen = <<entity>>: business data and\n   protocol messages.\nGray = framework classes (OCSF, JavaFX).\nWhite = enumerations.\nOnly generalization has an arrow head.\nGetters, setters (also callback setters),\n   constructors and constants are not shown.\nPrototype screen panels (EquipmentTable,\n   TypeList, DetailsPanel, ClientTablePanel,\n   ConflictPanel, LogPanel) are parts of\n   their screen: see the screen attributes." as note_legend
 @enduml

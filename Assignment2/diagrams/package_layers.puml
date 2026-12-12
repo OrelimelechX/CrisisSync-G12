@@ -12,6 +12,8 @@ package "common.protocol" as common_protocol {
 }
 package "common.entity" as common_entity {
 }
+package "common.ui" as common_ui {
+}
 package "server.boundary" as server_boundary {
 }
 package "server.control" as server_control {
@@ -29,12 +31,15 @@ package "jdbc" as jdbc <<library>> {
 
 client_boundary ..> client_control : <<import>>
 client_boundary ..> javafx : <<import>>
-client_boundary ..> common_entity : <<access>>
+client_boundary ..> common_entity : <<import>>
+client_boundary ..> common_ui : <<import>>
 client_control ..> ocsf : <<import>>
 client_control ..> common_protocol : <<access>>
 client_control ..> common_entity : <<import>>
 server_boundary ..> server_control : <<import>>
 server_boundary ..> javafx : <<import>>
+server_boundary ..> common_ui : <<import>>
+common_ui ..> javafx : <<import>>
 server_control ..> ocsf : <<import>>
 server_control ..> common_protocol : <<access>>
 server_control ..> common_entity : <<import>>
@@ -43,5 +48,5 @@ server_control ..> server_integration : <<import>>
 server_dao ..> jdbc : <<import>>
 server_dao ..> common_entity : <<access>>
 server_integration ..> common_entity : <<access>>
-note "CrisisSync - Package Diagram (Group G12)\nLayers: boundary -> control -> entity; client and server share only common.\n<<import>>: structural use - inheritance, association or attribute type.\n<<access>>: the supplier types appear only as parameter / return types.\nNo cycles: the client never depends on the server, server.control never\ndepends on server.boundary, and only server.dao uses JDBC / MySQL.\nGray = external libraries (JavaFX, OCSF, JDBC)." as N1
+note "CrisisSync - Package Diagram (Group G12)\nLayers: boundary -> control -> entity; client and server share only common.\ncommon.ui: shared JavaFX look (palette, buttons, tiles) of both screens.\n<<import>>: structural use - inheritance, association or attribute type.\n<<access>>: the supplier types appear only as parameter / return types.\nNo cycles: the client never depends on the server, server.control never\ndepends on server.boundary, and only server.dao uses JDBC / MySQL.\nGray = external libraries (JavaFX, OCSF, JDBC)." as N1
 @enduml
