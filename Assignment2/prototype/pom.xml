@@ -23,4 +23,57 @@
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>
     </properties>
+
+    <!--
+        Runnable JARs (PB-14 server, PB-19 client).
+        A module that lists maven-shade-plugin in its build gets one JAR that holds its own code and every
+        library it uses, so it starts with "java -jar". The module sets two properties:
+          app.jar-name    the JAR file name, without ".jar"
+          app.main-class  the class with main()
+        JavaFX is not packed: it comes with the JDK (Liberica Full), which every computer that runs the JARs needs.
+    -->
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <version>3.6.0</version>
+                    <executions>
+                        <execution>
+                            <id>runnable-jar</id>
+                            <phase>package</phase>
+                            <goals>
+                                <goal>shade</goal>
+                            </goals>
+                            <configuration>
+                                <finalName>${app.jar-name}</finalName>
+                                <!-- The JAR is for running, not for other Maven projects: no extra pom next to pom.xml. -->
+                                <createDependencyReducedPom>false</createDependencyReducedPom>
+                                <filters>
+                                    <!-- A library's module-info means nothing once all the libraries share one JAR. -->
+                                    <filter>
+                                        <artifact>*:*</artifact>
+                                        <excludes>
+                                            <exclude>module-info.class</exclude>
+                                            <exclude>META-INF/versions/*/module-info.class</exclude>
+                                        </excludes>
+                                    </filter>
+                                </filters>
+                                <transformers>
+                                    <!-- Writes Main-Class into the JAR's manifest. -->
+                                    <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                        <mainClass>${app.main-class}</mainClass>
+                                    </transformer>
+                                    <!-- Ikonli finds its icon pack, and Java finds the MySQL driver, through files in
+                                         META-INF/services. Merge those files instead of keeping only one of them. -->
+                                    <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                                </transformers>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
 </project>
