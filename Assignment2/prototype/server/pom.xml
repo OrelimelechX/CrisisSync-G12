@@ -34,11 +34,11 @@
             <artifactId>common-ui</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Only the server talks to MySQL. -->
+        <!-- Only the server talks to MySQL. 26.x is the year-based numbering that follows 9.x, with the security fixes. -->
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
-            <version>9.5.0</version>
+            <version>26.10.0</version>
         </dependency>
     </dependencies>
 
