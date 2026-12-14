@@ -44,8 +44,8 @@ testing is shared by everyone in the full rehearsal.
 
 - **Sprints:** one week, Monday to Sunday, so that every sprint starts with our Monday meeting. We
   received Assignment 2 on Tuesday 24.11, so Sprint 1 is a short first week (24.11 to 29.11). The last
-  sprint is short too, because it ends with the submission on 17.12 at 08:30 and the defense on the
-  same day. The sprint dates in the assignment are only a suggestion, and we fitted them to our week.
+  sprint is short too, because it ends with the submission on 17.12 at 08:30. The defense is on
+  23.12, after the last sprint. The sprint dates in the assignment are only a suggestion, and we fitted them to our week.
 - **Meetings:** Monday and Friday mornings on Discord, two hours each. The Monday meeting is sprint
   planning, the Friday meeting is a mid-sprint check, and the next Monday starts with the review of
   the sprint that ended. In the week before a submission we meet in person at the college.
@@ -207,9 +207,9 @@ the sprint). **Capacity:** about 36, as a submission-preparation week.
 | `ARCHITECTURE.md`: design pattern and race condition sections (carried over, PR #21) | PB-17 | Or | 3 | Done |
 | Client JAR, and a check that it contains no MySQL driver (PR #16) | PB-19 | Liron | 2 | Done |
 | Test checklist for the four scenarios (connect/disconnect, READ, WRITE, race condition) | PB-15 | Or | 2 | Done |
-| Full rehearsal on separate computers, led by the checklist | PB-15 | Everyone | 4 | To do |
-| Network and firewall setup on the server computer | PB-15 | Eyal | 1 | To do |
-| Fixes found in the rehearsal | - | Everyone | 3 | In progress |
+| Full rehearsal on separate computers, led by the checklist | PB-15 | Everyone | 4 | Carried over |
+| Network and firewall setup on the server computer | PB-15 | Eyal | 1 | Carried over |
+| Fixes found in the rehearsal | - | Everyone | 3 | Carried over |
 | Fix: a quick action can take a new station, as the race scenario needs (PR #22) | PB-12 | Or | 1 | Done |
 
 **Note (11.12):** once the whole prototype ran for the first time (8.12), we reviewed it together and
@@ -239,18 +239,50 @@ different stations. The fix (PR #22, reviewed by Liron) lets a quick action take
 clears the field after a conflict. After the fix, all four scenarios passed. The rehearsal on separate
 computers is planned for 14.12 at the college, with all three of us on one network.
 
-### Sprint 4 - 14.12 to 17.12 (planned, short final sprint)
+**Review (14.12):** the goal was met except for the rehearsal itself. The prototype is finished, both
+JARs are built from `main`, the UML model and `ARCHITECTURE.md` match the code, and the checklist is
+ready. We did 41 of the 63 planned team hours (62, plus the station fix added on 12.12). The work
+above our capacity came from the work carried over from Sprint 2 and from the improvements added on
+11.12. Three tasks were carried over to Sprint 4: the rehearsal on separate computers, the network
+setup and the fixes it might find. They need all three of us in one room, and we planned them for
+Monday 14.12 at the college. What we learned: a full run on one computer before the rehearsal is worth
+doing, because it found the station bug (PR #22) while there was still time to fix it calmly.
 
-**Goal:** submit on time and defend the prototype.
+### Sprint 4 - 14.12 to 17.12 (short final sprint)
 
-**Planned:** 20 team hours. **Capacity:** about 20 for four days of a submission week.
+**Goal:** a rehearsal on separate computers, then submit on time and prepare for the defense on 23.12.
+
+**Planned:** 45 team hours (20 from the original plan, 22 carried over from Sprint 3, 3 added during
+the sprint). **Capacity:** about 20 for four days of a submission week, so we meet in person on 14.12
+for the rehearsal and keep the rest of the week for the submission.
 
 | Task | Item | Owner | Estimate | Status |
 |------|------|-------|----------|--------|
 | `ARCHITECTURE.md`: final version with all diagram images (moved from Sprint 3, done early in PR #21) | PB-17 | Or | 2 | Done |
-| Update `README.md` (moved from Sprint 3) | - | Eyal | 1 | To do |
+| Update `README.md` (moved from Sprint 3, done early in PR #24) | - | Eyal | 1 | Done |
+| Full rehearsal on separate computers, led by the checklist (carried over) | PB-15 | Everyone | 4 | Done |
+| Network setup on the server computer (carried over; done by Or, whose computer ran the server) | PB-15 | Or | 1 | Done |
+| Fixes found in the rehearsal (carried over): none were needed | - | Everyone | 3 | Done |
+| Class diagram: a verb and reading direction on every association, 3 missing associations; package diagram: 2 `<<access>>` dependencies (PR #25) | PB-16 | Or | 3 | Done |
 | Final update of this file | PB-18 | Liron | 2 | To do |
 | Last check before the defense: reset the database, run both JARs | PB-15 | Liron | 1 | To do |
 | Add the ID numbers to the copy of this file in the ZIP (not to GitHub) | PB-18 | Or | 1 | To do |
 | Build the ZIP and submit on Moodle with the GitHub link | - | Or | 1 | To do |
 | Defense preparation: every member explains and changes their own code | - | Everyone | 4 | To do |
+
+**Note (14.12):** the rehearsal on separate computers passed on the first try. We met at the college
+and connected three laptops through a phone hotspot. The server and MySQL ran on Or's computer (port 5555), and each of us ran the client
+JAR on their own laptop. All four scenarios of the checklist passed:
+1. **Connect and disconnect:** Eyal disconnected and connected again, and the server monitor showed
+   it each time, ending with 3 of 3 clients connected.
+2. **READ:** Liron filtered the equipment by the status Available and got the 3 matching items.
+3. **WRITE:** Or reserved item 102 for station 3. The version went from 1 to 2, all three clients
+   received the update, and MySQL Workbench showed the same row.
+4. **Race condition:** all three of us reserved item 101 for different stations at the same moment.
+   Eyal won (station 3, version 2). Or and Liron were blocked by the version check (they had read
+   version 1) after waiting about 2 seconds for the row lock. Workbench showed a single
+   reservation.
+
+The rehearsal found nothing to fix. On the same day, we checked the diagrams against the lectures: every association now has a verb with its reading direction, three associations that the
+code has were added, and the package diagram got two `<<access>>` dependencies that the code imports
+(PR #25, reviewed by Eyal).
