@@ -729,52 +729,55 @@ Report <|-- UtilizationReport
 Message <|-- Request
 Message <|-- Response
 Message <|-- UpdateMessage
-CrisisSyncClientApp "1" -- "1" LoginController
-LoginScreen "1" -- "1" LoginController
-EventStatusScreen "1" -- "1" EventClientController
-EventStatusScreen "1" -- "1" ReservationClientController
-ReservationScreen "1" -- "1" ReservationClientController
-FieldCrewScreen "1" -- "1" FieldCrewClientController
-ResourceManagementScreen "1" -- "1" ResourceClientController
-ReportScreen "1" -- "1" ReportClientController
-AdministrationScreen "1" -- "1" AdminClientController
-CrisisSyncClient "1" -- "1..*" ClientController
+CrisisSyncClientApp "1" -- "1" LoginController : creates >
+LoginScreen "1" -- "1" LoginController : sends user actions to >
+EventStatusScreen "1" -- "1" EventClientController : sends user actions to >
+EventStatusScreen "1" -- "1" ReservationClientController : sends user actions to >
+ReservationScreen "1" -- "1" ReservationClientController : sends user actions to >
+FieldCrewScreen "1" -- "1" FieldCrewClientController : sends user actions to >
+ResourceManagementScreen "1" -- "1" ResourceClientController : sends user actions to >
+ReportScreen "1" -- "1" ReportClientController : sends user actions to >
+AdministrationScreen "1" -- "1" AdminClientController : sends user actions to >
+ServerMonitorScreen "1" -- "0..1" ResourceController : sets lock hold of >
+CrisisSyncClientApp "1" -- "1" CrisisSyncClient : creates >
+CrisisSyncClientApp "1" -- "1" ResourceClientController : creates >
+CrisisSyncClient "1" -- "1..*" ClientController : passes server messages to >
 AbstractServer "1" *-- "0..*" ConnectionToClient
-CrisisSyncServer "1" -- "1..*" ServerController
-ServerMonitorScreen "1" -- "1" CrisisSyncServer
-ResourceController "1" -- "0..*" LockAttempt
-CrisisSyncServer "1" -- "1" ReportScheduler
-ServerController "1..*" -- "1" TransactionManager
-ReportScheduler "1" -- "1" TransactionManager
-ReportScheduler "1" -- "1" ReportController
+CrisisSyncServer "1" -- "1..*" ServerController : passes requests to >
+ServerMonitorScreen "1" -- "1" CrisisSyncServer : starts and stops >
+ResourceController "1" -- "0..*" LockAttempt : reports >
+CrisisSyncServer "1" -- "1" ReportScheduler : starts >
+ServerController "1..*" -- "1" TransactionManager : runs requests in >
+ReportScheduler "1" -- "1" TransactionManager : uses >
+ReportScheduler "1" -- "1" ReportController : triggers >
 TransactionManager "1" *-- "1" UserDAO
 TransactionManager "1" *-- "1" EventDAO
 TransactionManager "1" *-- "1" ResourceDAO
 TransactionManager "1" *-- "1" AuditLogDAO
 TransactionManager "1" *-- "1" ReportDAO
-ReservationController "1" -- "1..*" AllocationStrategy
-EventClosureController "1" -- "1" ClearingSystemAdapter
-AuthenticationController "1" -- "0..*" User
-AdministrationController "1" -- "0..*" User
-EventController "1" -- "0..*" EmergencyEvent
-TaskController "1" -- "0..*" Task
-ReservationController "1" -- "0..*" Task
-ReservationController "1" -- "0..*" Assignment
-TaskCompletionController "1" -- "0..*" Task
-ResourceController "1" -- "0..*" Resource
-EventClosureController "1" -- "0..*" Settlement
-ReportController "1" -- "0..*" SlaReport
-ReportScheduler "1" -- "0..*" UtilizationReport
-User "0..1" -- "0..1" CrewMember
-User "0..1" -- "0..*" AuditLogEntry
-EmergencyEvent "0..1" -- "0..*" AuditLogEntry
+ReservationController "1" -- "1..*" AllocationStrategy : ranks candidates with >
+EventClosureController "1" -- "1" ClearingSystemAdapter : sends settlements through >
+AuthenticationController "1" -- "0..*" User : authenticates >
+AdministrationController "1" -- "0..*" User : manages >
+EventController "1" -- "0..*" EmergencyEvent : manages >
+TaskController "1" -- "0..*" Task : manages >
+ReservationController "1" -- "0..*" Task : activates >
+ReservationController "1" -- "0..*" Assignment : creates >
+TaskCompletionController "1" -- "0..*" Task : completes >
+ResourceController "1" -- "0..*" Resource : updates status of >
+EventClosureController "1" -- "0..*" Settlement : creates >
+ReportController "1" -- "0..*" SlaReport : generates >
+ReportScheduler "1" -- "0..*" UtilizationReport : generates >
+User "0..1" -- "0..1" CrewMember : is the account of >
+User "0..1" -- "0..*" AuditLogEntry : is recorded in >
+EmergencyEvent "0..1" -- "0..*" AuditLogEntry : is recorded in >
 EmergencyEvent "1" *-- "0..*" Task
 EmergencyEvent "1" *-- "0..*" Settlement
-Task "prerequisites 0..*" -- "dependents 0..*" Task
+Task "prerequisites 0..*" -- "dependents 0..*" Task : depends on >
 Task "1" *-- "1..*" ResourceRequirement
 Task "1" *-- "0..*" Assignment
-ResourceRequirement "1" -- "0..*" Assignment
-Resource "1" -- "0..*" Assignment
+ResourceRequirement "1" -- "0..*" Assignment : is filled by >
+Resource "1" -- "0..*" Assignment : is allocated through >
 Station "1" o-- "0..*" Resource
 SlaReport "1" *-- "5" SlaReportRow
 
