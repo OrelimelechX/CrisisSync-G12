@@ -45,7 +45,7 @@ testing is shared by everyone in the full rehearsal.
 - **Sprints:** one week, Monday to Sunday, so that every sprint starts with our Monday meeting. We
   received Assignment 2 on Tuesday 24.11, so Sprint 1 is a short first week (24.11 to 29.11). The last
   sprint is short too, because it ends with the submission on 17.12 at 08:30. The defense is on
-  23.12, after the last sprint. The sprint dates in the assignment are only a suggestion, and we fitted them to our week.
+  23.12 (our slot in the defense schedule), after the last sprint. The sprint dates in the assignment are only a suggestion, and we fitted them to our week.
 - **Meetings:** Monday and Friday mornings on Discord, two hours each. The Monday meeting is sprint
   planning, the Friday meeting is a mid-sprint check, and the next Monday starts with the review of
   the sprint that ended. In the week before a submission we meet in person at the college.
@@ -252,7 +252,7 @@ doing, because it found the station bug (PR #22) while there was still time to f
 
 **Goal:** a rehearsal on separate computers, then submit on time and prepare for the defense on 23.12.
 
-**Planned:** 45 team hours (20 from the original plan, 22 carried over from Sprint 3, 3 added during
+**Planned:** 51 team hours (20 from the original plan, 22 carried over from Sprint 3, 9 added during
 the sprint). **Capacity:** about 20 for four days of a submission week, so we meet in person on 14.12
 for the rehearsal and keep the rest of the week for the submission.
 
@@ -262,13 +262,14 @@ for the rehearsal and keep the rest of the week for the submission.
 | Update `README.md` (moved from Sprint 3, done early in PR #24) | - | Eyal | 1 | Done |
 | Full rehearsal on separate computers, led by the checklist (carried over) | PB-15 | Everyone | 4 | Done |
 | Network setup on the server computer (carried over; done by Or, whose computer ran the server) | PB-15 | Or | 1 | Done |
-| Fixes found in the rehearsal (carried over): none were needed | - | Everyone | 3 | Done |
+| Fixes found in the rehearsal (carried over): none were needed, so 0 hours were used | - | Everyone | 3 | Done |
 | Class diagram: a verb and reading direction on every association, 3 missing associations; package diagram: 2 `<<access>>` dependencies (PR #25) | PB-16 | Or | 3 | Done |
-| Final update of this file | PB-18 | Liron | 2 | To do |
-| Last check before the defense: reset the database, run both JARs | PB-15 | Liron | 1 | To do |
-| Add the ID numbers to the copy of this file in the ZIP (not to GitHub) | PB-18 | Or | 1 | To do |
-| Build the ZIP and submit on Moodle with the GitHub link | - | Or | 1 | To do |
-| Defense preparation: every member explains and changes their own code | - | Everyone | 4 | To do |
+| Fixes from a full review of the submission: diagrams, `ARCHITECTURE.md`, server log and client status (PR #27) | PB-16, PB-17 | Or | 6 | Done |
+| Final update of this file | PB-18 | Liron | 2 | Done |
+| Last check before the defense: reset the database, run both JARs (moved to 22.12, the day before the defense) | PB-15 | Liron | 1 | Carried over |
+| Add the ID numbers to the copy of this file in the ZIP (not to GitHub) | PB-18 | Or | 1 | Done |
+| Build the ZIP and submit on Moodle with the GitHub link | - | Or | 1 | Done |
+| Defense preparation: every member explains and changes their own code (continues until 23.12) | - | Everyone | 4 | Carried over |
 
 **Note (14.12):** the rehearsal on separate computers passed on the first try. We met at the college
 and connected three laptops through a phone hotspot. The server and MySQL ran on Or's computer (port 5555), and each of us ran the client
@@ -286,3 +287,24 @@ JAR on their own laptop. All four scenarios of the checklist passed:
 The rehearsal found nothing to fix. On the same day, we checked the diagrams against the lectures: every association now has a verb with its reading direction, three associations that the
 code has were added, and the package diagram got two `<<access>>` dependencies that the code imports
 (PR #25, reviewed by Eyal).
+
+**Note (15.12):** before submitting, we reviewed the whole submission against the assignment and the
+lectures. The review found that the class diagram showed the ECB stereotypes only as text and color,
+and that the race scenario in Sequence 1 sent both requests through one `TransactionManager`, although
+in the code every request has its own transaction and connection. It also found smaller points:
+the audit record was written after the commit, `ReportScheduler` generated one report itself, and the
+sequence lifelines did not use the ECB colors of the class diagram.
+Everything was fixed in PR #27 (6 hours, reviewed and merged by Eyal). The PR covers the model, the
+PNG images, the PlantUML files and `ARCHITECTURE.md` (a new section on where the model and the
+prototype differ). The server now logs every update request, also an invalid one, and the clients
+table shows CONNECTED or DISCONNECTED. A run of both JARs on 15.12 passed: one client reserved and
+released item 104, and the server showed each step and the disconnection.
+
+**Review (17.12):** the goal was met. The rehearsal on separate computers passed, the review fixes are
+merged, and the ZIP was submitted on time. We did 29 of the 51 planned team hours: the 9 hours kept for
+rehearsal fixes were not needed, and 13 hours move to the week of the defense (the last check on
+22.12 and the defense preparation until 23.12). What we learned about planning: in every sprint we
+planned 1.6 to 2.5 times our capacity (Sprint 4: 51 hours against about 20), and each time the extra
+work was carried over or not needed. In Sprint 3 we did 41 hours, which is our real pace in a
+submission week. For Assignment 3 we will plan up to our capacity, keep the 20% buffer inside it, and
+add a task during a sprint only if the Product Owner removes one of the same size.
