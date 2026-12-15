@@ -10,6 +10,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -18,7 +19,8 @@ import java.util.function.Predicate;
 
 /**
  * The clients list of the monitor screen: one row per client, with its number, computer name,
- * IP, since when, and a green "online" or red "left". A client that leaves keeps its row, in red.
+ * IP, since when, and a green CONNECTED or red DISCONNECTED (the same words as the log).
+ * A client that leaves keeps its row, in red.
  * (Was a TableView; a list with its own row reads better in a narrow column.)
  */
 public class ClientTablePanel extends ListView<ClientRow> {
@@ -93,6 +95,8 @@ public class ClientTablePanel extends ListView<ClientRow> {
             name.getStyleClass().add(Styles.TEXT_BOLD);
             status.setGraphic(UiKit.icon(Feather.CHECK_CIRCLE, 12));
             status.getStyleClass().add(Styles.TEXT_SMALL);
+            // The status word is never cut: in a narrow column the name and the details shrink first.
+            status.setMinWidth(Region.USE_PREF_SIZE);
 
             row = new HBox(UiKit.GAP, computer, new VBox(1, name, details), new Spacer(), status);
             row.setAlignment(Pos.CENTER_LEFT);
@@ -109,7 +113,8 @@ public class ClientTablePanel extends ListView<ClientRow> {
             name.setText(client.displayName());
             details.setText(client.ip() + " · since " + client.since());
             // Color and a word, so the status is clear also without colors (NFR-USA-02).
-            status.setText(client.isConnected() ? "online" : "left");
+            // CONNECTED or DISCONNECTED: the words of the assignment and of the server log.
+            status.setText(client.status());
             (client.isConnected() ? Tone.SUCCESS : Tone.DANGER).paintText(status);
             // The icon also differs (a check or an x), not only its color.
             ((FontIcon) status.getGraphic()).setIconCode(client.isConnected() ? Feather.CHECK_CIRCLE : Feather.X_CIRCLE);

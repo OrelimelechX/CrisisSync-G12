@@ -319,7 +319,6 @@ package common.entity {
     - equipmentType : EquipmentType
     - status : EquipmentStatus
     - engineHours : int
-    - currentStationId : int
     + isAvailable() : boolean
     + matches(requirement : ResourceRequirement) : boolean
     + isOutOfService() : boolean
@@ -592,6 +591,7 @@ package server.control {
     + listReports(user : User) : Response
     + getReport(type : ReportType, month : YearMonth, user : User) : Response
     + generateSlaReport(month : YearMonth) : SlaReport
+    + generateUtilizationReport(month : YearMonth) : UtilizationReport
     - isCompletedMonth(month : YearMonth) : boolean
     - selectEligibleEvents(month : YearMonth) : List<EmergencyEvent>
     - calculateAverageSlaPerType(events : List<EmergencyEvent>) : List<SlaReportRow>
@@ -603,7 +603,6 @@ package server.control {
     + start() : void
     + onMonthBoundary() : void
     - identifyCompletedMonth() : YearMonth
-    - generateUtilizationReport(month : YearMonth) : UtilizationReport
     - publishMonthlyReports(month : YearMonth) : void
     + recoverMissingReports() : void
   }
@@ -747,8 +746,7 @@ CrisisSyncServer "1" -- "1..*" ServerController : passes requests to >
 ServerMonitorScreen "1" -- "1" CrisisSyncServer : starts and stops >
 ResourceController "1" -- "0..*" LockAttempt : reports >
 CrisisSyncServer "1" -- "1" ReportScheduler : starts >
-ServerController "1..*" -- "1" TransactionManager : runs requests in >
-ReportScheduler "1" -- "1" TransactionManager : uses >
+ServerController "1" -- "0..*" TransactionManager : runs requests in >
 ReportScheduler "1" -- "1" ReportController : triggers >
 TransactionManager "1" *-- "1" UserDAO
 TransactionManager "1" *-- "1" EventDAO
@@ -767,7 +765,7 @@ TaskCompletionController "1" -- "0..*" Task : completes >
 ResourceController "1" -- "0..*" Resource : updates status of >
 EventClosureController "1" -- "0..*" Settlement : creates >
 ReportController "1" -- "0..*" SlaReport : generates >
-ReportScheduler "1" -- "0..*" UtilizationReport : generates >
+ReportController "1" -- "0..*" UtilizationReport : generates >
 User "0..1" -- "0..1" CrewMember : is the account of >
 User "0..1" -- "0..*" AuditLogEntry : is recorded in >
 EmergencyEvent "0..1" -- "0..*" AuditLogEntry : is recorded in >
@@ -783,7 +781,7 @@ SlaReport "1" *-- "5" SlaReportRow
 
 note "Design Pattern: Strategy (GoF)\nContext: ReservationController. Strategy: AllocationStrategy.\nConcrete strategies: NearestResourcesStrategy, LeastUsedResourcesStrategy.\nServes FR-RES-11, UC-18 / UC-18a and UC-25: the Dispatcher selects an\nallocation criterion; the strategy ranks the candidates and picks a bundle\nor an alternative for a taken resource. ReservationController still\nvalidates and reserves it in one SQL transaction (UC-17).\nThe story asks for new criteria in the future: a new criterion is one\nnew subclass, with no change to ReservationController." as note_strategy
 note_strategy .. AllocationStrategy
-note "One SQL transaction per reservation or completion (FR-RES-02, FR-RES-09).\nLock order: event, then task, then resources in ascending ID order\n(SELECT ... FOR UPDATE). Lock timeout 5 s, then rollback (NFR-REL-02).\nOnly the server accesses MySQL, through the DAO classes (JDBC)." as note_tx
+note "One SQL transaction per reservation or completion (FR-RES-02, FR-RES-09).\nEvery request gets its own TransactionManager and connection.\nLock order: event, then task, then resources in ascending ID order\n(SELECT ... FOR UPDATE). Lock timeout 5 s, then rollback (NFR-REL-02).\nOnly the server accesses MySQL, through the DAO classes (JDBC)." as note_tx
 note_tx .. TransactionManager
-note "CrisisSync - ECB Class Diagram (Group G12)\nBlue = <<boundary>>: JavaFX screens and\n   the clearing-system adapter.\nYellow = <<control>>: client and server\n   controllers, OCSF, DAO / JDBC.\nGreen = <<entity>>: business data and\n   protocol messages.\nGray = framework classes (OCSF, JavaFX).\nWhite = enumerations.\nOnly generalization has an arrow head.\nGetters, setters (also callback setters),\n   constructors and constants are not shown.\nPrototype screen panels (EquipmentTable,\n   TypeList, DetailsPanel, ClientTablePanel,\n   ConflictPanel, LogPanel) are parts of\n   their screen: see the screen attributes." as note_legend
+note "CrisisSync - ECB Class Diagram (Group G12)\nBlue = <<boundary>>: JavaFX screens and\n   the clearing-system adapter.\nYellow = <<control>>: client and server\n   controllers, OCSF, DAO / JDBC.\nGreen = <<entity>>: business data and\n   protocol messages.\nGray = framework classes (OCSF, JavaFX).\nWhite = enumerations.\nThe symbol at the top left of each class\n   is its ECB stereotype (boundary, control,\n   entity), as in the sequence diagrams.\nOnly generalization has an arrow head.\nGetters, setters (also callback setters),\n   constructors and constants are not shown.\nPrototype screen panels (EquipmentTable,\n   TypeList, DetailsPanel, ClientTablePanel,\n   ConflictPanel, LogPanel) are parts of\n   their screen: see the screen attributes." as note_legend
 @enduml

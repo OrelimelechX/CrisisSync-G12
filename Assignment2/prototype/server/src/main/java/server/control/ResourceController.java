@@ -93,19 +93,23 @@ public class ResourceController extends ServerController {
 
     // WRITE: changes the status and station of one item. Only one client can win a race for the same item.
     public Response updateEquipmentStatus(Request request, ConnectionToClient client) {
-        // 1. Read and check the parameters the client sent.
+        // 1. Read and check the parameters the client sent. Every request gets a REQUEST line in the log,
+        //    and every request that is turned down here gets a REJECTED line with the reason.
+        String who = server.describe(client);
         if (!(request.getParameter(Request.PARAM_EQUIPMENT_ID) instanceof Integer equipmentId)
                 || !(request.getParameter(Request.PARAM_STATUS) instanceof EquipmentStatus newStatus)
                 || !(request.getParameter(Request.PARAM_STATION_ID) instanceof Integer stationId)
                 || !(request.getParameter(Request.PARAM_VERSION) instanceof Integer clientVersion)) {
+            server.log(REQUEST + " " + who + ": update with missing or invalid parameters");
+            server.log(REJECTED + " " + who + ": missing or invalid parameters");
             return Response.error(request, "Missing or invalid parameters");
         }
-        if (stationId <= 0) {
-            return Response.error(request, "Station must be a positive number");
-        }
-        String who = server.describe(client);
         String change = "item " + equipmentId + " -> " + newStatus + ", station " + stationId;
         server.log(REQUEST + " " + who + ": " + change + " (saw version " + clientVersion + ")");
+        if (stationId <= 0) {
+            server.log(REJECTED + " " + who + ": " + change + " - the station must be a positive number");
+            return Response.error(request, "Station must be a positive number");
+        }
 
         TransactionManager tx = newTransaction();
         // When this client started to wait for the row lock. Shown in the conflict cards of the server screen.
@@ -118,6 +122,7 @@ public class ResourceController extends ServerController {
             List<Resource> locked = dao.lockResources(List.of(equipmentId));
             long waitedMillis = millisSince(lockStart);
             if (locked.isEmpty()) {
+                server.log(REJECTED + " " + who + ": " + change + " - item " + equipmentId + " does not exist");
                 tx.rollback();
                 return Response.error(request, "Item " + equipmentId + " does not exist");
             }

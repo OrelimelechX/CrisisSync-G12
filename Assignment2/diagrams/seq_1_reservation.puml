@@ -21,10 +21,18 @@ control "completionCtrl : TaskCompletionController" as completionCtrl
 control "tx : TransactionManager" as tx
 control "eventDAO : EventDAO" as eventDAO
 control "resourceDAO : ResourceDAO" as resourceDAO
+control "txA : TransactionManager" as txA
+control "daoA : ResourceDAO" as daoA
+control "txB : TransactionManager" as txB
+control "daoB : ResourceDAO" as daoB
 entity "task : Task" as task
 entity "dependent : Task" as dependent
 entity "assignment : Assignment" as assignment
 
+note over statusScreen
+  Client controllers reach the screens through callbacks that each screen registers on its
+  controller, so client.control does not depend on client.boundary (no package cycle).
+end note
 alt (a) every requested resource is available
   dispatcher -> statusScreen ++ : onReserveBundle()
     statusScreen -> reservationCtrl ++ : openReservation(taskId)
@@ -66,27 +74,24 @@ alt (a) every requested resource is available
                 resCtrl -> eventDAO ++ : updateTaskState(taskId, TaskState.Active)
                 deactivate eventDAO
               deactivate resCtrl
+              resCtrl -> resCtrl ++ : recordAudit(user, "ReserveBundle", true, details)
+              deactivate resCtrl
               resCtrl -> tx ++ : commit()
               deactivate tx
-              par record in Audit Log
-                resCtrl -> resCtrl ++ : recordAudit(user, "ReserveBundle", true, details)
-                deactivate resCtrl
-              else push the committed change
-                resCtrl -> resCtrl ++ : broadcastChange(update)
-                  resCtrl -> server ++ : broadcastUpdate(update)
-                    server -> server ++ : sendToAllClients(update)
-                      server ->> client ++ : handleMessageFromServer(update)
-                        client -> eventCtrl ++ : handleUpdate(update)
-                          eventCtrl -> statusScreen ++ : displayEvent(event)
-                          deactivate statusScreen
-                        deactivate eventCtrl
-                      deactivate client
-                      server ->> otherClient ++ : handleMessageFromServer(update)
-                      deactivate otherClient
-                    deactivate server
+              resCtrl -> resCtrl ++ : broadcastChange(update)
+                resCtrl -> server ++ : broadcastUpdate(update)
+                  server -> server ++ : sendToAllClients(update)
+                    server ->> client ++ : handleMessageFromServer(update)
+                      client -> eventCtrl ++ : handleUpdate(update)
+                        eventCtrl -> statusScreen ++ : displayEvent(event)
+                        deactivate statusScreen
+                      deactivate eventCtrl
+                    deactivate client
+                    server ->> otherClient ++ : handleMessageFromServer(update)
+                    deactivate otherClient
                   deactivate server
-                deactivate resCtrl
-              end
+                deactivate server
+              deactivate resCtrl
             deactivate resCtrl
           resCtrl --> server -- : response
           server ->> client ++ : handleMessageFromServer(response)
@@ -103,23 +108,33 @@ else (b) race condition: two Dispatchers request the same resource at the same t
   note over otherClient
     Dispatcher A (otherClient) and Dispatcher B (this client) confirm bundles that both
     contain the same resource. OCSF runs each request in its own thread.
+    Each request has its own TransactionManager and its own connection,
+    so the row lock of request A blocks request B until A commits.
   end note
   par request A arrives first and wins the lock
     otherClient ->> server ++ : handleMessageFromClient(requestA, connA)
       server -> resCtrl ++ : handleRequest(requestA, connA)
         resCtrl -> resCtrl ++ : reserveBundle(taskIdA, resourceIdsA, userA)
-          resCtrl -> tx ++ : begin()
-          deactivate tx
+          create txA
+          resCtrl --> txA : <<create>>
+          resCtrl -> txA ++ : getResourceDAO()
+            create daoA
+            txA --> daoA : <<create>>
+          txA --> resCtrl -- : daoA
+          resCtrl -> txA ++ : begin()
+          deactivate txA
           resCtrl -> resCtrl ++ : lockInOrder(taskA, resourceIdsA)
-            resCtrl -> resourceDAO ++ : lockResources(resourceIdsA)
-            resourceDAO --> resCtrl -- : bundleA
+            resCtrl -> daoA ++ : lockResources(resourceIdsA)
+            daoA --> resCtrl -- : bundleA
           deactivate resCtrl
           resCtrl -> resCtrl ++ : validateReservation(taskA, bundleA)
           deactivate resCtrl
           resCtrl -> resCtrl ++ : reserve(taskA, bundleA)
           deactivate resCtrl
-          resCtrl -> tx ++ : commit()
-          deactivate tx
+          resCtrl -> resCtrl ++ : recordAudit(userA, "ReserveBundle", true, details)
+          deactivate resCtrl
+          resCtrl -> txA ++ : commit()
+          deactivate txA
           resCtrl -> resCtrl ++ : broadcastChange(update)
             resCtrl -> server ++ : broadcastUpdate(update)
             deactivate server
@@ -134,21 +149,27 @@ else (b) race condition: two Dispatchers request the same resource at the same t
           client ->> server ++ : handleMessageFromClient(request, conn)
             server -> resCtrl ++ : handleRequest(request, conn)
               resCtrl -> resCtrl ++ : reserveBundle(taskId, resourceIds, user)
-                resCtrl -> tx ++ : begin()
-                deactivate tx
+                create txB
+                resCtrl --> txB : <<create>>
+                resCtrl -> txB ++ : getResourceDAO()
+                  create daoB
+                  txB --> daoB : <<create>>
+                txB --> resCtrl -- : daoB
+                resCtrl -> txB ++ : begin()
+                deactivate txB
                 resCtrl -> resCtrl ++ : lockInOrder(task, resourceIds)
-                  resCtrl -> resourceDAO ++ : lockResources(resourceIds)
-                  resourceDAO --> resCtrl -- : bundle
+                  resCtrl -> daoB ++ : lockResources(resourceIds)
+                  daoB --> resCtrl -- : bundle
                 deactivate resCtrl
-                note over resourceDAO
+                note over daoB
                   SELECT ... FOR UPDATE waits while A holds the lock.
                   After A commits it re-reads the resource: now Reserved.
                   Waiting more than 5 s aborts the attempt (NFR-REL-02).
                 end note
                 resCtrl -> resCtrl ++ : validateReservation(task, bundle)
                 deactivate resCtrl
-                resCtrl -> tx ++ : rollback()
-                deactivate tx
+                resCtrl -> txB ++ : rollback()
+                deactivate txB
                 resCtrl -> resCtrl ++ : recordAudit(user, "ReserveBundle", false, details)
                 deactivate resCtrl
               deactivate resCtrl
@@ -194,10 +215,10 @@ else (c) the Dispatcher cancels the task
                     deactivate resourceDAO
                   end
                 end
-                taskCtrl -> tx ++ : commit()
-                deactivate tx
                 taskCtrl -> taskCtrl ++ : recordAudit(user, "CancelTask", true, details)
                 deactivate taskCtrl
+                taskCtrl -> tx ++ : commit()
+                deactivate tx
                 taskCtrl -> taskCtrl ++ : broadcastChange(update)
                   taskCtrl -> server ++ : broadcastUpdate(update)
                   deactivate server
@@ -274,10 +295,10 @@ else (d) the Field Commander reports the task completed
                     end
                   deactivate completionCtrl
                 end
-                completionCtrl -> tx ++ : commit()
-                deactivate tx
                 completionCtrl -> completionCtrl ++ : recordAudit(user, "ReportCompletion", true, details)
                 deactivate completionCtrl
+                completionCtrl -> tx ++ : commit()
+                deactivate tx
                 completionCtrl -> completionCtrl ++ : broadcastChange(update)
                   completionCtrl -> server ++ : broadcastUpdate(update)
                   deactivate server
