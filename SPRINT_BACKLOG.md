@@ -300,7 +300,7 @@ prototype differ). The server now logs every update request, also an invalid one
 table shows CONNECTED or DISCONNECTED. A run of both JARs on 15.12 passed: one client reserved and
 released item 104, and the server showed each step and the disconnection.
 
-**Review (17.12):** the goal was met. The rehearsal on separate computers passed, the review fixes are
+**Review (15.12):** the goal was met. The rehearsal on separate computers passed, the review fixes are
 merged, and the ZIP was submitted on time. We did 29 of the 51 planned team hours: the 9 hours kept for
 rehearsal fixes were not needed, and 13 hours move to the week of the defense (the last check on
 22.12 and the defense preparation until 23.12). What we learned about planning: in every sprint we
