@@ -24,12 +24,9 @@ if (Role, Ready task and bundle valid?) then ([valid])
   if (Task still Ready and all resources Available?) then ([available])
     :Set every resource to Reserved;
     :Set task state to Active;
+    :Record reservation in Audit Log;
     :Commit transaction;
-    fork
-      :Record reservation in Audit Log;
-    fork again
-      :Broadcast update to all connected clients (sendToAllClients);
-    end fork
+    :Broadcast update to all connected clients (sendToAllClients);
     |Dispatcher|
     :View success message and updated screen;
   else ([conflict])
@@ -65,12 +62,9 @@ if (Assigned commander, task Active, no missing resource?) then ([valid])
   fork again
     :Promote Blocked dependent tasks whose prerequisites are all Completed to Ready;
   end fork
+  :Record completion in Audit Log;
   :Commit transaction;
-  fork
-    :Record completion in Audit Log;
-  fork again
-    :Broadcast update to all connected clients (sendToAllClients);
-  end fork
+  :Broadcast update to all connected clients (sendToAllClients);
   |Field Commander|
   :View task as Completed;
 else ([invalid])

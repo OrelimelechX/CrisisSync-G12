@@ -21,57 +21,60 @@ control "reportDAO : ReportDAO" as reportDAO
 entity "event : EmergencyEvent" as event
 entity "row : SlaReportRow" as row
 entity "report : SlaReport" as report
+entity "utilization : UtilizationReport" as utilization
 
 note over reportScreen
   Part 1 - monthly job (UC-06, FR-RPT-01): at 00:00 on day 1 the server clock starts
-  the reports of the month that has just ended.
+  the reports of the month that has just ended. ReportScheduler only identifies the month,
+  triggers and publishes; ReportController generates and stores both reports.
 end note
 clock -> scheduler ++ : onMonthBoundary()
   scheduler -> scheduler ++ : identifyCompletedMonth()
   deactivate scheduler
-  par resource utilization report (UC-07)
-    scheduler -> scheduler ++ : generateUtilizationReport(month)
-      scheduler -> tx ++ : begin()
-      deactivate tx
-      scheduler -> resourceDAO ++ : findAssignmentsInMonth(month)
-      resourceDAO --> scheduler -- : assignments
-      scheduler -> reportDAO ++ : saveReport(utilization)
-      deactivate reportDAO
-      scheduler -> tx ++ : commit()
-      deactivate tx
-    deactivate scheduler
-  else SLA report (UC-08)
-    scheduler -> reportCtrl ++ : generateSlaReport(month)
-      reportCtrl -> reportCtrl ++ : selectEligibleEvents(month)
-        reportCtrl -> eventDAO ++ : findClosedEventsInMonth(month)
-        eventDAO --> reportCtrl -- : events
-      deactivate reportCtrl
-      reportCtrl -> reportCtrl ++ : calculateAverageSlaPerType(events)
-        loop for each eligible event
-          reportCtrl -> event ++ : getSlaDuration()
-          event --> reportCtrl -- : duration
-        end
-        loop for each of the 5 event types
-          create row
-          reportCtrl --> row : <<create>>
-        end
-      deactivate reportCtrl
-      create report
-      reportCtrl --> report : <<create>>
-      reportCtrl -> tx ++ : begin()
-      deactivate tx
-      reportCtrl -> reportDAO ++ : saveReport(report)
-      deactivate reportDAO
-      reportCtrl -> tx ++ : commit()
-      deactivate tx
-    reportCtrl --> scheduler -- : report
-  end
+  scheduler -> reportCtrl ++ : generateUtilizationReport(month)
+    reportCtrl -> resourceDAO ++ : findAssignmentsInMonth(month)
+    resourceDAO --> reportCtrl -- : assignments
+    create utilization
+    reportCtrl --> utilization : <<create>>
+    reportCtrl -> tx ++ : begin()
+    deactivate tx
+    reportCtrl -> reportDAO ++ : saveReport(utilization)
+    deactivate reportDAO
+    reportCtrl -> tx ++ : commit()
+    deactivate tx
+  reportCtrl --> scheduler -- : utilization
+  scheduler -> reportCtrl ++ : generateSlaReport(month)
+    reportCtrl -> reportCtrl ++ : selectEligibleEvents(month)
+      reportCtrl -> eventDAO ++ : findClosedEventsInMonth(month)
+      eventDAO --> reportCtrl -- : events
+    deactivate reportCtrl
+    reportCtrl -> reportCtrl ++ : calculateAverageSlaPerType(events)
+      loop for each eligible event
+        reportCtrl -> event ++ : getSlaDuration()
+        event --> reportCtrl -- : duration
+      end
+      loop for each of the 5 event types
+        create row
+        reportCtrl --> row : <<create>>
+      end
+    deactivate reportCtrl
+    create report
+    reportCtrl --> report : <<create>>
+    reportCtrl -> tx ++ : begin()
+    deactivate tx
+    reportCtrl -> reportDAO ++ : saveReport(report)
+    deactivate reportDAO
+    reportCtrl -> tx ++ : commit()
+    deactivate tx
+  reportCtrl --> scheduler -- : report
   scheduler -> scheduler ++ : publishMonthlyReports(month)
   deactivate scheduler
 deactivate scheduler
 note over reportScreen
   Part 2 - the System Administrator views SLA reports of different months (UC-05, UC-08).
   A month without a stored report is generated on demand (FR-RPT-04).
+  Client controllers reach the screens through callbacks that each screen registers on its
+  controller, so client.control does not depend on client.boundary (no package cycle).
 end note
 loop for each month the System Administrator selects
   administrator -> reportScreen ++ : onSelectReport()
@@ -90,23 +93,11 @@ loop for each month the System Administrator selects
                   reportDAO --> reportCtrl -- : stored report or null
                   opt no stored report: generate on demand (FR-RPT-04)
                     reportCtrl -> reportCtrl ++ : generateSlaReport(month)
-                      reportCtrl -> reportCtrl ++ : selectEligibleEvents(month)
-                        reportCtrl -> eventDAO ++ : findClosedEventsInMonth(month)
-                        eventDAO --> reportCtrl -- : events
-                      deactivate reportCtrl
-                      reportCtrl -> reportCtrl ++ : calculateAverageSlaPerType(events)
-                        loop for each eligible event
-                          reportCtrl -> event ++ : getSlaDuration()
-                          event --> reportCtrl -- : duration
-                        end
-                      deactivate reportCtrl
-                      reportCtrl -> tx ++ : begin()
-                      deactivate tx
-                      reportCtrl -> reportDAO ++ : saveReport(report)
-                      deactivate reportDAO
-                      reportCtrl -> tx ++ : commit()
-                      deactivate tx
                     deactivate reportCtrl
+                    note over reportCtrl
+                      The same steps as in part 1: a new SlaReport for the selected
+                      month, with its 5 rows, is created and stored.
+                    end note
                   end
                 else else: current or future month
                   note over reportCtrl

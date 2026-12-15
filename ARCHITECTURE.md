@@ -52,7 +52,7 @@ Main rules of the architecture:
 The prototype is a Maven project with five modules: `ocsf`, `common`, `common-ui`, `server` and `client`.
 It builds two runnable files, `G12_Prototype_Server.jar` and `G12_Prototype_Client.jar`. The client JAR
 holds no MySQL driver. The prototype classes keep the names of the classes in the class diagram, so the
-model and the code can be compared one to one.
+model and the code can be compared class by class. Section 6 lists where they differ on purpose.
 
 ---
 
@@ -72,6 +72,8 @@ Source: [`activity_1_reservation.puml`](Assignment2/diagrams/activity_1_reservat
 ### 3.2 Activity Diagram 2 - Generate and View the SLA Report
 
 Calculates the time-compliance measures, produces the report and shows it to an authorized user.
+The monthly job and the administrator's request are two separate flows. `ReportScheduler` only identifies
+the month, starts the job and publishes the reports; `ReportController` generates and stores both reports.
 Source: [`activity_2_sla_report.puml`](Assignment2/diagrams/activity_2_sla_report.puml)
 
 ![Activity Diagram 2 - SLA Report](Assignment2/diagrams/png/activity_2_sla_report.png)
@@ -81,6 +83,8 @@ Source: [`activity_2_sla_report.puml`](Assignment2/diagrams/activity_2_sla_repor
 The full static structure: boundary, control and entity classes, the OCSF base classes
 (`AbstractServer`, `AbstractClient`) with the classes that inherit from them, the JavaFX screens, the DAO
 layer with JDBC, and the Strategy design pattern with its note. Only generalization has an arrow head.
+Every class shows its ECB symbol (boundary, control or entity) at the top left of its header, together
+with its stereotype and its color.
 Source: [`class_ecb.puml`](Assignment2/diagrams/class_ecb.puml)
 
 ![ECB Class Diagram](Assignment2/diagrams/png/class_ecb.png)
@@ -91,6 +95,10 @@ Four `alt` scenarios: (a) a successful reservation and a live update to all clie
 (b) the Race Condition: two dispatchers ask for the same resource at the same time, one wins the lock and
 the other gets a conflict and a rollback, (c) cancel a task, (d) report the end of a task and release the
 resources. Every lifeline is a class of the class diagram, and every message is one of its operations.
+Each request has its own `TransactionManager` and connection (`txA` and `txB` in (b)), so the row lock of
+request A blocks request B until A commits. The audit record is written inside the transaction, before
+the commit.
+The lifelines use the colors of the class diagram: blue boundary, yellow control, green entity.
 Source: [`seq_1_reservation.puml`](Assignment2/diagrams/seq_1_reservation.puml)
 
 ![Sequence Diagram 1 - Reservation and Race Condition](Assignment2/diagrams/png/seq_1_reservation.png)
@@ -104,9 +112,12 @@ Source: [`seq_2_sla_report.puml`](Assignment2/diagrams/seq_2_sla_report.puml)
 
 ### 3.6 Package Diagram
 
-The layers and the dependencies between them, with `<<import>>` for structural use (inheritance,
-association, attribute type) and `<<access>>` when the types appear only as parameters or return types.
-Gray packages are external libraries (JavaFX, OCSF, JDBC).
+The layers and the dependencies between them. As in UML 2.5, `<<import>>` is a public package import
+(the names of the supplier package are visible in this package and in packages that import it), and
+`<<access>>` is a private package import (the names are visible only inside this package). We use
+`<<import>>` for structural use (inheritance, association, attribute type) and `<<access>>` when the
+types appear only as parameters or return types. Gray packages are external libraries (JavaFX, OCSF,
+JDBC).
 Source: [`package_layers.puml`](Assignment2/diagrams/package_layers.puml)
 
 ![Package Diagram](Assignment2/diagrams/png/package_layers.png)
@@ -215,3 +226,38 @@ blocked by the version, not by the timeout.
 Before each demo, item 101 is returned to `Available` with the reset line in
 [`crisissync_proto.sql`](Assignment2/prototype/sql/crisissync_proto.sql). That line also raises the
 version, so a client that still shows the old version gets a Conflict, as with any other change.
+
+---
+
+## 6. Model and Prototype
+
+The prototype covers the `Equipment` table only, so most of the model is not in the code yet. Where the
+model and the prototype meet, they use the same class names. These differences are on purpose:
+
+- **Quick-action buttons instead of a status `ComboBox`.** The assignment suggests choosing the new status
+  from a closed list. The details panel offers the same closed list of statuses (`Available`, `Reserved`,
+  `OutOfService`) as buttons, and only the changes that the current status allows: for an `Available`
+  item, Reserve or Out of service. A change that the story forbids is a locked button with the reason
+  (for example, a reserved item cannot be put out of service: UC-10 2a). The new station is typed in the
+  field under the buttons, and the server checks the same rules for every request, so a forbidden change
+  is rejected even if it is sent.
+- **The conflict alert is a red message in the details panel, not a pop-up window.** It does not block
+  the screen, so the table keeps receiving live updates while the user reads it, and the message says
+  what the item is now. A successful change shows a green "Saved" message in the same place.
+- **`ServerEvents` is not in the class diagram.** It is an interface in `server.control` that
+  `ServerMonitorScreen` implements (the Observer pattern): the server controllers report the log lines,
+  the connected clients and the lock attempts through it, so `server.control` never depends on
+  `server.boundary`. The class diagram shows only generalization arrows, so this detail of the prototype
+  stays in the code.
+- **Client controllers reach the screens through callbacks.** In the sequence diagrams a client
+  controller sends a message to a screen (for example `showConflictAlert`). At run time the message
+  reaches the screen object, but in the code the controller calls a callback that the screen registered
+  (for example `setOnConflict`), so `client.control` does not depend on `client.boundary`, and the
+  package diagram has no cycle.
+- **No `transferEquipment` request in the prototype.** In the model, moving an item to another station is
+  its own operation of `ResourceClientController`. In the prototype, Move sends the same update request
+  with the current status and the new station, so the server and the protocol stay as they are.
+- **The station of an item is a relationship in the model and a number in the prototype.** In the class
+  diagram an item belongs to a `Station` through an aggregation. In the prototype the same link is the
+  column `current_station_id` of the `Equipment` table and the field `currentStationId`. The prototype
+  has no stations table, so a station is any whole number above 0.

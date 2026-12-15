@@ -16,19 +16,18 @@ start
 
 |ReportScheduler|
 :Identify the completed month;
-fork
-  :Generate the resource utilization report;
-fork again
-  |ReportController|
-  :Select events finally Closed in the month with at least one Completed task;
-  :Measure each event from opening to its last Completed task;
-  :Calculate the average SLA time per event type (No data if none);
-  :Store the SLA report with month and generation time;
-end fork
+|ReportController|
+:Generate the resource utilization report;
+:Select events finally Closed in the month with at least one Completed task;
+:Measure each event from opening to its last Completed task;
+:Calculate the average SLA time per event type (No data if none);
+:Store the SLA report with month and generation time;
 |ReportScheduler|
 :Make the monthly reports available to the administrator;
+end
 
 |System Administrator|
+start
 :Open the Reports screen and select a month for the SLA report;
 
 |ReportController|
